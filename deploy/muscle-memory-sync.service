@@ -1,0 +1,23 @@
+[Unit]
+Description=Muscle Memory daily sync from Tonal into SQLite
+Documentation=file:///opt/muscle-memory/docs/raspberry-pi-setup.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=muscle-memory
+Group=muscle-memory
+WorkingDirectory=/opt/muscle-memory
+EnvironmentFile=/etc/muscle-memory/credentials.env
+Environment=TONEGET_DB=/var/lib/muscle-memory/muscle-memory.db
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/muscle-memory/.venv/bin/python -m toneget.sync
+TimeoutStartSec=15min
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/muscle-memory
+ProtectHome=yes
+PrivateTmp=yes

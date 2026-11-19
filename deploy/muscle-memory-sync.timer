@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Muscle Memory sync daily
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

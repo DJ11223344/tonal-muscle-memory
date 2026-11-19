@@ -1,0 +1,45 @@
+<form class="controls" method="get" action="{{ request.path }}" data-autosubmit>
+  <label class="ctl">
+    <span class="ctl-label">Range</span>
+    <select name="range">
+      {%- for p in range_presets %}
+      <option value="{{ p }}"{% if p == rng.preset %} selected{% endif %}>{{ range_labels[p] }}</option>
+      {%- endfor %}
+    </select>
+  </label>
+  <label class="ctl">
+    <span class="ctl-label">From</span>
+    <input type="date" name="start" value="{{ rng.start.isoformat() if rng.start else '' }}">
+  </label>
+  <label class="ctl">
+    <span class="ctl-label">To</span>
+    <input type="date" name="end" value="{{ rng.end.isoformat() }}">
+  </label>
+  <label class="ctl">
+    <span class="ctl-label">Show</span>
+    <select name="overlay">
+      {%- for o in overlays %}
+      <option value="{{ o }}"{% if o == overlay %} selected{% endif %}>{{ o|capitalize }}</option>
+      {%- endfor %}
+    </select>
+  </label>
+  {%- if show_score_toggle %}
+  <fieldset class="ctl seg-ctl">
+    <legend class="ctl-label">Score</legend>
+    <div class="seg">
+      <label><input type="radio" name="score" value="tonal"{% if score == 'tonal' %} checked{% endif %}><span>Tonal</span></label>
+      <label><input type="radio" name="score" value="mine"{% if score == 'mine' %} checked{% endif %}><span>Mine</span></label>
+    </div>
+  </fieldset>
+  {%- elif score != 'tonal' %}
+  <input type="hidden" name="score" value="{{ score }}">
+  {%- endif %}
+  {%- for k, v in extra_params.items() %}
+  <input type="hidden" name="{{ k }}" value="{{ v }}">
+  {%- endfor %}
+  <button class="btn" type="submit">Apply</button>
+  <p class="range-note">
+    {% if rng.start %}{{ rng.start|d }} – {{ rng.end|d }}{% else %}All time to {{ rng.end|d }}{% endif %}
+    {% if data_start and rng.start == data_start %}· starts at your data start (<a href="{{ link('/markers') }}">change</a>){% elif rng.preset == 'baseline' and not rng.start %}· no baseline marker yet, so this is all time{% endif %}
+  </p>
+</form>

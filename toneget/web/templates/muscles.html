@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Muscles{% endblock %}
+{% block content %}
+{% set mine = score == 'mine' %}
+{% if not has_any %}
+<section class="card empty">
+  {% if mine %}
+  <h1>No scores yet</h1>
+  <p>My score needs strength sets: lifts tagged with a muscle group, outside warm-up, eccentric, chains, drop-set and iso modes.</p>
+  {% else %}
+  <h1>No muscle scores yet</h1>
+  <p>Strength scores appear after the first sync.</p>
+  {% endif %}
+</section>
+{% else %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>{% if mine %}My score by region{% else %}Strength score by region{% endif %}</h2>
+    <ul class="legend">
+      <li><span class="swatch sw-overall"></span>Overall</li><li><span class="swatch sw-upper"></span>Upper</li>
+      <li><span class="swatch sw-lower"></span>Lower</li><li><span class="swatch sw-core sw-dash"></span>Core</li>
+    </ul>
+  </div>
+  {% with id="regions", payload=regions_chart, h="tall", label="Strength score by region over time" %}{% include "_chart.html" %}{% endwith %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Per-muscle strength score</h2>
+    {% if mine %}
+    <p class="muted">Latest in range · best e1RM on the anchor lift(s) over 28 days × your modifier</p>
+    {% else %}
+    <p class="muted">Latest snapshot{% if snapshot_date %} ({{ snapshot_date }}){% endif %} · coloured by region</p>
+    {% endif %}
+  </div>
+  {% if imbalance %}
+  <p class="callout">Imbalance: <strong>{{ imbalance[0] }} is {{ '%.1f'|format(imbalance[2]) }}× {{ imbalance[1] }}</strong>.</p>
+  {% endif %}
+  {% if ranked %}
+  <ul class="rank" aria-label="Muscles ranked by score">
+    {% for r in ranked %}
+    <li>
+      <span>{{ r.name }}</span>
+      <span class="bar" aria-hidden="true"><span style="width: {{ '%.1f'|format(r.pct) }}%; background: var(--c-{{ r.key }})"></span></span>
+      <span class="val">{{ r.score|num }}</span>
+      {% if mine %}
+      <span class="note">{{ r.anchors }}{% if r.modifier != 1.0 %} ×{{ '%g'|format(r.modifier) }}{% endif %} · {{ r.change|change }}{% if r.stale %} · <span class="badge badge-warn">stale</span>{% endif %}</span>
+      {% else %}
+      <span class="note">{{ r.region }}{% if r.frozen %} · <span class="badge badge-warn">Frozen since {{ r.frozen.since|d }}</span>{% endif %}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No per-muscle scores yet.</p>{% endif %}
+  {% if mine %}
+  <p class="muted" style="margin-top: 10px">“Stale” means none of that muscle's anchor lifts were done in the last 28 days, so the last value is carried forward.</p>
+  {% else %}
+  <p class="muted" style="margin-top: 10px">“Frozen” means Tonal hasn't updated that score in 60+ days even though you've kept training.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Per-muscle trends</h2></div>
+  {% if mine %}
+  <p class="muted">Dashed lines are estimated: before you first did a muscle's anchor lift, its first result is used.</p>
+  {% else %}
+  <p class="muted">Per-muscle history starts at your first sync. Tonal only reports today's per-muscle scores, so Muscle Memory keeps a daily snapshot.</p>
+  {% endif %}
+  {% if trends %}
+  <div class="work-grid">
+    {% for cid, name, payload in trends %}
+    <div><h3>{{ name }}</h3>
+      {% with id=cid, payload=payload, h="short", label=name ~ ' score over time' %}{% include "_chart.html" %}{% endwith %}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% if mine %}
+<section class="card">
+  <div class="card-head">
+    <h2>My score</h2>
+    <p class="muted">Pick the lift(s) that stand for each muscle, and a modifier for how strong you judge that muscle to be. Changes rewrite the whole history.</p>
+  </div>
+  <div class="score-prefs">
+    {% for s in settings %}
+    <form class="controls score-pref" method="post" action="{{ link('/settings/my-score') }}">
+      <input type="hidden" name="muscle" value="{{ s.muscle }}">
+      <p class="score-pref-name"><strong>{{ s.muscle }}</strong>{% if s.is_default %} <span class="muted">(default)</span>{% endif %}</p>
+      <label class="ctl"><span class="ctl-label">Anchor</span>
+        <select name="anchor1">
+          {%- for mid, name, n in s.options %}
+          <option value="{{ mid }}"{% if mid == s.anchors[0] %} selected{% endif %}>{{ name }} ({{ n }} session{{ '' if n == 1 else 's' }})</option>
+          {%- endfor %}
+        </select>
+      </label>
+      <label class="ctl"><span class="ctl-label">Second anchor</span>
+        <select name="anchor2">
+          <option value="">—</option>
+          {%- for mid, name, n in s.options %}
+          <option value="{{ mid }}"{% if s.anchors|length > 1 and mid == s.anchors[1] %} selected{% endif %}>{{ name }} ({{ n }} session{{ '' if n == 1 else 's' }})</option>
+          {%- endfor %}
+        </select>
+      </label>
+      <label class="ctl"><span class="ctl-label">Modifier</span>
+        <input type="number" name="modifier" min="0.10" max="5.00" step="0.01" value="{{ '%.2f'|format(s.modifier) }}">
+      </label>
+      <button class="btn" type="submit">Save</button>
+      {% if s.note %}<p class="muted score-pref-note">{{ s.note }}</p>{% endif %}
+    </form>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

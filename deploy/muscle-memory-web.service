@@ -1,0 +1,26 @@
+[Unit]
+Description=Muscle Memory dashboard (gunicorn)
+Documentation=file:///opt/muscle-memory/docs/raspberry-pi-setup.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=muscle-memory
+Group=muscle-memory
+WorkingDirectory=/opt/muscle-memory
+# Port only. The web app never loads credentials.
+EnvironmentFile=/etc/muscle-memory/web.env
+Environment=TONEGET_DB=/var/lib/muscle-memory/muscle-memory.db
+ExecStart=/opt/muscle-memory/.venv/bin/gunicorn -w 2 -b 0.0.0.0:${TONEGET_PORT} "toneget.web.app:create_app()"
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/muscle-memory
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

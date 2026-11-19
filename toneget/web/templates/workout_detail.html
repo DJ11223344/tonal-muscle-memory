@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ w.display_title or 'Workout' }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <p class="eyebrow"><a href="{{ link('/workouts') }}">← Workouts</a> · {{ w.day|d('%A %d %b %Y') }}</p>
+    <h1>{{ w.display_title or '(untitled workout)' }}</h1>
+    <p class="muted">{{ group }}{% if w.workout_type %} ({{ w.workout_type }}){% endif %}</p>
+  </div>
+</section>
+
+<section class="kpis">
+  <div class="kpi"><p class="kpi-label">Volume</p><p class="kpi-value">{{ w.total_volume|num }} <small>lbs</small></p></div>
+  <div class="kpi"><p class="kpi-label">Duration</p><p class="kpi-value">{{ ((w.duration or 0) / 60)|num }} <small>min</small></p></div>
+  <div class="kpi"><p class="kpi-label">Sets</p><p class="kpi-value">{{ sets|length }}</p></div>
+  <div class="kpi"><p class="kpi-label">Reps</p><p class="kpi-value">{{ w.total_reps|num }}</p></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Sets</h2><p class="muted">e1RM in grey isn't used for strength tracking (warm-up or non-standard mode)</p></div>
+  {% if sets %}
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr><th>#</th><th>Movement</th><th class="num">Weight</th><th class="num">Reps</th><th class="num">e1RM</th><th>Mode</th></tr></thead>
+    <tbody>
+    {% for s in sets %}
+      <tr>
+        <td class="muted">{{ loop.index }}</td>
+        <td><a href="{{ link('/lifts/' ~ s.movement_id) }}">{{ s.movement_name }}</a></td>
+        <td class="num">{{ s.weight|num if s.weight is not none else '–' }}</td>
+        <td class="num">{{ s.rep_count if s.rep_count is not none else '–' }}</td>
+        <td class="num{{ '' if s.counts else ' muted' }}">{{ s.e1rm|num(1) if s.e1rm else '–' }}</td>
+        <td>{{ s.mode or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">Tonal didn't record any sets for this workout.</p>{% endif %}
+</section>
+{% endblock %}

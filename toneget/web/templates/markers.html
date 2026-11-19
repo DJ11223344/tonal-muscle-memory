@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Markers{% endblock %}
+{% macro marker_fields(f) %}
+  <label class="ctl"><span class="ctl-label">Date</span>
+    <input type="date" name="date" required value="{{ f.date or '' }}"></label>
+  <label class="ctl"><span class="ctl-label">Label</span>
+    <input type="text" name="label" required maxlength="80" value="{{ f.label or '' }}" placeholder="e.g. Calibration"></label>
+  <label class="ctl"><span class="ctl-label">Note (optional)</span>
+    <input type="text" name="note" maxlength="500" value="{{ f.note or '' }}"></label>
+  <label class="check"><input type="checkbox" name="is_baseline"{% if f.is_baseline %} checked{% endif %}> Baseline (default range starts here)</label>
+  <label class="check"><input type="checkbox" name="starts_era"{% if f.starts_era %} checked{% endif %}> Starts an era</label>
+{% endmacro %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head"><h2>Markers</h2></div>
+  <p class="muted">A <strong>baseline</strong> marker sets where the default date range (“Since baseline”) starts. Use it to leave out data you don't trust, such as scores from before a calibration.</p>
+  <p class="muted">An <strong>era</strong> marker starts a shaded, labelled phase of training on the charts that runs until the next era starts.</p>
+  {% if baseline %}<p>Current baseline: <strong>{{ baseline|d }}</strong>.</p>{% endif %}
+</section>
+
+<section class="card" id="data-start">
+  <div class="card-head"><h2>Data start</h2></div>
+  <p class="muted">Nothing dated before this appears anywhere: no scores, workouts, lifts or volume, in any range, including “All time”. Your data is kept, so moving the date back brings it back.</p>
+  {% if error and edit_id is none and 'data start' in error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ link('/settings/data-start') }}" class="form-grid">
+    <label class="ctl"><span class="ctl-label">Hide everything before</span>
+      <input type="date" name="data_start" value="{{ data_start.isoformat() if data_start else '' }}"></label>
+    <div><button class="btn btn-primary" type="submit">Save</button>
+      <span class="muted">{% if data_start %}Currently {{ data_start|d }}. Clear the date to show everything.{% else %}Not set: showing all data.{% endif %}</span></div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Add a marker</h2></div>
+  {% if error and edit_id is none %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ link('/markers') }}" class="form-grid">
+    {{ marker_fields(form if edit_id is none else {}) }}
+    <div><button class="btn btn-primary" type="submit">Add marker</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Your markers</h2></div>
+  {% if markers %}
+    {% for mk in markers %}
+    <div class="marker-row" id="marker-{{ mk.id }}">
+      <div>
+        <strong>{{ mk.d|d }}</strong> · {{ mk.label }}
+        {% if mk.is_baseline %}<span class="badge badge-muted">Baseline</span>{% endif %}
+        {% if mk.starts_era %}<span class="badge badge-muted">Era{% if mk.era_end %} · {% if mk.era_ongoing %}ongoing{% else %}until {{ mk.era_end|d }}{% endif %}{% endif %}</span>{% endif %}
+        {% if mk.note %}<p class="muted">{{ mk.note }}</p>{% endif %}
+      </div>
+      <details{% if edit_id == mk.id %} open{% endif %}>
+        <summary class="muted">Edit or delete</summary>
+        {% if error and edit_id == mk.id %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ link('/markers/' ~ mk.id) }}" class="form-grid">
+          {{ marker_fields(form if edit_id == mk.id else {'date': mk.date, 'label': mk.label, 'note': mk.note, 'is_baseline': mk.is_baseline, 'starts_era': mk.starts_era}) }}
+          <div><button class="btn" type="submit">Save</button></div>
+        </form>
+        <form method="post" action="{{ link('/markers/' ~ mk.id ~ '/delete') }}" class="inline-form">
+          <button class="btn btn-danger" type="submit">Delete “{{ mk.label }}”</button>
+        </form>
+      </details>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No markers yet. Try adding a baseline on the day you recalibrated.</p>
+  {% endif %}
+</section>
+{% endblock %}

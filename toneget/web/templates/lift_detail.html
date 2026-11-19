@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <p class="eyebrow"><a href="{{ link('/lifts') }}">← Lifts</a>{% if muscle_group %} · {{ muscle_group }}{% endif %}</p>
+    <h1>{{ name }}
+      {% if plateau %}<span class="badge badge-warn">Plateau</span>{% endif %}
+      {% if excluded %}<span class="badge badge-muted">Excluded</span>{% endif %}
+    </h1>
+    <p class="muted">{{ sessions|length }} strength session{{ '' if sessions|length == 1 else 's' }} in range · {{ total_sets }} sets total</p>
+  </div>
+  <div class="score-card">
+    <p class="eyebrow">Best e1RM in range</p>
+    <p class="score-big">{{ (sessions|map(attribute=1)|max)|num if sessions else '–' }}</p>
+    <p class="score-sub">{{ change|change }}</p>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Estimated 1RM</h2>
+    <ul class="legend"><li><span class="swatch sw-upper"></span>Session best</li><li><span class="swatch sw-overall"></span>Running best</li></ul>
+  </div>
+  {% with id="lift", payload=chart, h="tall", label="Estimated one-rep max per session" %}{% include "_chart.html" %}{% endwith %}
+</section>
+
+<div class="split">
+  <section class="card">
+    <div class="card-head"><h2>Best set per session</h2></div>
+    {% if sessions %}
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>Date</th><th class="num">Weight × reps</th><th class="num">e1RM</th></tr></thead>
+      <tbody>
+      {% for d, e, s in sessions %}
+        <tr><td><a href="{{ link('/workouts/' ~ s.workout_id) }}">{{ d|d }}</a></td>
+          <td class="num">{{ s.weight|num }} × {{ s.reps }}</td><td class="num">{{ e|num(1) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="muted">No standard working sets in this range (warm-up, eccentric, chains, drop-set and ISO sets don't count).</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Preferences</h2></div>
+    <form method="post" action="{{ link('/lifts/' ~ movement_id ~ '/prefs') }}" class="form-grid">
+      <label class="ctl"><span class="ctl-label">Display name</span>
+        <input type="text" name="name_override" maxlength="80" value="{{ override or '' }}" placeholder="{{ api_name or movement_id }}"></label>
+      <label class="check"><input type="checkbox" name="excluded"{% if excluded %} checked{% endif %}> Exclude from strength tracking</label>
+      <div><button class="btn btn-primary" type="submit">Save</button></div>
+    </form>
+    <p class="muted">Leave the name empty to use Tonal's name. Excluded lifts still count toward volume.</p>
+  </section>
+</div>
+{% endblock %}

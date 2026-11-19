@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Workouts{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h2>Workouts</h2>
+    <p class="muted">{{ total }} in range</p>
+  </div>
+  {% if rows %}
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr>
+      <th><a class="{{ 'sorted' if sort == 'date' }}" href="{{ link('/workouts', sort='date', page=None) }}">Date{{ ' ↓' if sort == 'date' }}</a></th>
+      <th>Workout</th><th>Type</th>
+      <th class="num"><a class="{{ 'sorted' if sort == 'duration' }}" href="{{ link('/workouts', sort='duration', page=None) }}">Minutes{{ ' ↓' if sort == 'duration' }}</a></th>
+      <th class="num"><a class="{{ 'sorted' if sort == 'volume' }}" href="{{ link('/workouts', sort='volume', page=None) }}">Volume{{ ' ↓' if sort == 'volume' }}</a></th>
+      <th class="num">Sets</th><th class="num">Reps</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="wrow">
+        <td><a href="{{ link('/workouts/' ~ r.id, sort=None, page=None) }}">{{ r.day|d('%a %d %b %Y') }}</a></td>
+        <td>{{ r.title or '(untitled)' }}</td>
+        <td>{{ r.group }}</td>
+        <td class="num">{{ ((r.duration or 0) / 60)|num }}</td>
+        <td class="num">{{ r.total_volume|num }}</td>
+        <td class="num">{{ r.n_sets }}</td>
+        <td class="num">{{ r.total_reps|num }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Pages">
+    {% if page > 1 %}<a class="btn" href="{{ link('/workouts', sort=sort, page=page - 1) }}">← Newer</a>{% endif %}
+    <span class="muted">Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a class="btn" href="{{ link('/workouts', sort=sort, page=page + 1) }}">Older →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="muted">No workouts in this range.</p>
+  {% endif %}
+</section>
+{% endblock %}

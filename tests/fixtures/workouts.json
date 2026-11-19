@@ -1,0 +1,86 @@
+{
+  "_comment": "Synthetic data only. Field names follow docs/api-notes.md; every ID, title and number is made up.",
+  "workouts": [
+    {
+      "id": "w-0003",
+      "beginTime": "2026-03-04T18:00:00.000Z",
+      "endTime": "2026-03-04T18:40:00.000Z",
+      "totalDuration": 2400,
+      "activeDuration": 1500,
+      "restDuration": 700,
+      "workoutType": "Custom",
+      "workoutId": "t-custom-1",
+      "programId": null,
+      "totalVolume": 3000,
+      "totalReps": 30,
+      "totalSets": 2,
+      "deletedAt": "2026-03-05T09:00:00.000Z",
+      "workoutSetActivity": [
+        {"id": "s-0301", "movementId": "m-bench", "beginTime": "2026-03-04T18:05:00.000Z", "avgWeight": 100, "repCount": 15, "oneRepMax": 150, "volume": 1500, "rom": 0.9, "maxConPower": 300, "sortOrder": 1, "eccentric": false, "chains": false, "dropSet": false, "warmUp": false, "spotterMode": "OFF"},
+        {"id": "s-0302", "movementId": "m-bench", "beginTime": "2026-03-04T18:10:00.000Z", "avgWeight": 100, "repCount": 15, "oneRepMax": 150, "volume": 1500, "rom": 0.9, "maxConPower": 300, "sortOrder": 2, "eccentric": false, "chains": false, "dropSet": false, "warmUp": false, "spotterMode": "OFF"}
+      ]
+    },
+    {
+      "id": "w-0002",
+      "beginTime": "2026-03-02T15:30:00.000Z",
+      "endTime": "2026-03-02T16:00:00.000Z",
+      "totalDuration": 1800,
+      "workoutType": "Linear",
+      "workoutId": "t-prog-2",
+      "programId": "p-1",
+      "totalVolume": 1600,
+      "totalReps": 20,
+      "totalSets": 3,
+      "workoutSetActivity": [
+        {"id": "s-0201", "movementId": "m-squat", "beginTime": "2026-03-02T15:35:00.000Z", "avgWeight": null, "repCount": 10, "oneRepMax": null, "volume": 0, "sortOrder": 1, "eccentric": false, "chains": false, "dropSet": false, "warmUp": false, "spotterMode": ""},
+        {"id": "s-0202", "movementId": "m-squat", "beginTime": "2026-03-02T15:40:00.000Z", "avgWeight": 80, "repCount": 10, "oneRepMax": 0, "volume": 1600, "sortOrder": 2, "eccentric": true, "chains": false, "dropSet": false, "warmUp": false, "spotterMode": "SPOTTER"},
+        {"id": "s-0203", "beginTime": "2026-03-02T15:45:00.000Z", "avgWeight": 20, "repCount": 5, "oneRepMax": 25, "volume": 100, "sortOrder": 3}
+      ]
+    },
+    {
+      "id": "w-0001",
+      "beginTime": "2026-03-01T15:30:00.000Z",
+      "endTime": "2026-03-01T16:15:00.000Z",
+      "totalDuration": 2700,
+      "workoutType": "Linear",
+      "workoutId": "t-prog-1",
+      "programId": "p-1",
+      "totalVolume": 4250,
+      "totalReps": 37,
+      "totalSets": 3,
+      "workoutSetActivity": [
+        {"id": "s-0101", "movementId": "m-bench", "beginTime": "2026-03-01T15:35:00.000Z", "avgWeight": 40, "repCount": 12, "oneRepMax": 60, "volume": 480, "sortOrder": 1, "eccentric": false, "chains": false, "dropSet": false, "warmUp": true, "spotterMode": "OFF"},
+        {"id": "s-0102", "movementId": "m-bench", "beginTime": "2026-03-01T15:40:00.000Z", "avgWeight": 110, "repCount": 10, "oneRepMax": 145, "volume": 2200, "rom": 0.95, "maxConPower": 410, "sortOrder": 2, "eccentric": false, "chains": false, "dropSet": false, "warmUp": false, "spotterMode": "SPOTTER"},
+        {"id": "s-0103", "movementId": "m-row", "beginTime": "2026-03-01T15:50:00.000Z", "avgWeight": 105, "repCount": 15, "oneRepMax": 150, "volume": 1570, "sortOrder": 3, "eccentric": false, "chains": true, "dropSet": false, "warmUp": false, "spotterMode": "BURNOUT"}
+      ]
+    }
+  ],
+  "templates": {
+    "t-prog-1": {"id": "t-prog-1", "title": "Synthetic Program Day 1"},
+    "t-prog-2": {"id": "t-prog-2", "title": "Synthetic Program Day 2"},
+    "t-custom-1": {"id": "t-custom-1", "title": "My Synthetic Custom"}
+  },
+  "movements": {
+    "m-bench": {"id": "m-bench", "name": "Bench Press", "muscleGroups": ["Chest"]},
+    "m-squat": {"id": "m-squat", "name": "Goblet Squat", "muscleGroups": ["Quads"]},
+    "m-row": {"id": "m-row", "name": "Seated Row", "muscleGroups": ["Back"]}
+  },
+  "strengthScoreHistory": [
+    {"activityTime": "2026-03-02T15:59:00-05:00", "overall": 410, "upper": 430, "lower": 390, "core": 300, "workoutActivityId": "w-0002"},
+    {"activityTime": "2026-03-01T16:14:00-05:00", "overall": 400, "upper": 420, "lower": 380, "core": 300, "workoutActivityId": "w-0001"},
+    {"activityTime": "2026-03-01T06:00:00-05:00", "overall": 395, "upper": 415, "lower": 380, "core": 300, "workoutActivityId": "w-0000"}
+  ],
+  "currentStrengthScores": [
+    {"strengthBodyRegion": "Upper Body", "score": 430, "updatedAt": "2026-03-02T12:59:00.000Z", "familyActivity": [
+      {"strengthFamily": "Chest", "score": 512.4, "updatedAt": "2026-03-02T12:59:00.000Z"},
+      {"strengthFamily": "Back", "score": 600.0, "updatedAt": "2026-03-01T13:14:00.000Z"}
+    ]},
+    {"strengthBodyRegion": "Lower Body", "score": 390, "updatedAt": "2026-03-02T12:59:00.000Z", "familyActivity": [
+      {"strengthFamily": "Quads", "score": 390.6, "updatedAt": "2026-03-02T12:59:00.000Z"}
+    ]},
+    {"strengthBodyRegion": "Core", "score": 300, "updatedAt": "2025-10-01T10:00:00.000Z", "familyActivity": [
+      {"strengthFamily": "Abs", "score": 300, "updatedAt": "2025-10-01T10:00:00.000Z"}
+    ]},
+    {"strengthBodyRegion": "Overall", "score": 410, "updatedAt": "2026-03-02T12:59:00.000Z", "familyActivity": []}
+  ]
+}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Lifts{% endblock %}
+{% macro lift_table(rows) %}
+<div class="table-wrap">
+<table class="data">
+  <thead><tr>
+    {%- for key, label, cls in [('name', 'Lift', ''), ('sessions', 'Sessions', 'num'), ('best', 'Best e1RM', 'num'), ('change', 'Change in range', 'num'), ('plateau', 'Status', '')] %}
+    <th class="{{ cls }}"><a class="{{ 'sorted' if sort == key }}" href="{{ link('/lifts', sort=key) }}">{{ label }}{{ ' ↓' if sort == key and key != 'name' else (' ↑' if sort == key else '') }}</a></th>
+    {%- endfor %}
+  </tr></thead>
+  <tbody>
+  {%- for r in rows %}
+    <tr>
+      <td><a href="{{ link('/lifts/' ~ r.id) }}">{{ r.name }}</a></td>
+      <td class="num">{{ r.sessions }}</td>
+      <td class="num">{{ r.best|num if r.best else '–' }}</td>
+      <td class="num {{ 'pos' if r.change and r.change > 0 else ('neg' if r.change and r.change < 0 else '') }}">
+        {%- if r.change is not none %}{{ '%+.0f'|format(r.change) }} lbs{% if r.pct is not none %} ({{ '%+.1f'|format(r.pct) }}%){% endif %}{% else %}–{% endif -%}
+      </td>
+      <td>{% if r.plateau %}<span class="badge badge-warn">Plateau</span>{% elif r.sessions == 0 %}<span class="badge badge-muted">No strength sets</span>{% endif %}</td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h2>Lifts</h2>
+    <p class="muted">Best estimated 1RM per session from standard working sets. Change compares the first and last session in range.</p>
+  </div>
+  {% if rows %}
+    {{ lift_table(rows) }}
+  {% else %}
+    <p class="muted">No lifts in this range.{% if not excluded_rows %} Run a sync, or widen the range.{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="card" id="excluded">
+  <details>
+    <summary><h2 style="display:inline">Excluded from strength tracking ({{ excluded_rows|length }})</h2></summary>
+    <p class="muted">Bodyweight or accessory moves you've excluded. They still count toward volume. Open a lift to include it again.</p>
+    {% if excluded_rows %}{{ lift_table(excluded_rows) }}{% endif %}
+  </details>
+</section>
+{% endblock %}

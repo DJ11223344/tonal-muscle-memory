@@ -1,0 +1,5 @@
+{# usage: {% with id="strength", payload=charts.strength, h="tall", label="..." %}{% include "_chart.html" %}{% endwith %} #}
+<div class="chart-box chart-{{ h or 'mid' }}">
+  <canvas data-chart="{{ id }}" role="img" aria-label="{{ label }}"></canvas>
+</div>
+<script type="application/json" id="{{ id }}-data">{{ payload|chartjson }}</script>

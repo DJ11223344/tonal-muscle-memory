@@ -1,0 +1,9 @@
+# Tonal Workout Sync
+# Install: pip install -r requirements.txt
+
+# HTTP requests
+requests>=2.28.0
+
+# Dashboard web app (served by gunicorn on the Pi; Flask dev server on Windows)
+flask>=3.0
+gunicorn>=22.0
