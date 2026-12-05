@@ -109,6 +109,23 @@ def test_future_baseline_is_ignored(seeded, make_client):
 
 
 def test_static_requests_do_not_touch_the_db(db_file, make_client):
-    r = make_client(today=TODAY).get("/static/app.css")
-    assert r.status_code == 200
+    c = make_client(today=TODAY)
+    assert c.get("/static/vendor/chart.umd.min.js").status_code == 200
+    assert c.get("/ds/tokens.css").status_code == 200
     assert not db_file.exists()
+
+
+def test_design_system_assets_are_served(db_file, make_client):
+    c = make_client(today=TODAY)
+    for path in ("/ds/tokens.css", "/ds/components/bundle.css", "/ds/components/bundle.js",
+                 "/ds/fonts/space-grotesk-latin-wght-normal.woff2",
+                 "/ds/assets/Logos/muscle-memory-mark.svg", "/ds/licenses/SpaceGrotesk-OFL.txt"):
+        assert c.get(path).status_code == 200, path
+
+
+def test_design_system_docs_and_other_files_are_not_served(db_file, make_client):
+    c = make_client(today=TODAY)
+    for path in ("/ds/README.md", "/ds/design-system.json", "/ds/components/Button/README.md",
+                 "/ds/../toneget/config.py", "/ds/components/../../AGENTS.md",
+                 "/ds/fonts/../README.md", "/ds/fonts/%2e%2e/README.md"):
+        assert c.get(path).status_code == 404, path

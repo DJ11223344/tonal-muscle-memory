@@ -1,6 +1,7 @@
 # My strength score — design
 
-Date: 2026-11-18. Status: draft for owner review.
+Date: 2026-11-18. Status: **replaced** by
+[2026-12-05-balanced-strength-score-design.md](2026-12-05-balanced-strength-score-design.md).
 
 ## Intent
 

@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
 from . import db
-from .metrics import (MUSCLE_REGIONS, DateRange, MarkerRecord, MuscleConfig, MyScores, SetRecord,
-                      WorkoutRecord, counts_for_strength, my_scores, rank_candidates, session_bests)
+from .metrics import (MUSCLE_REGIONS, TEST_LIFTS, DateRange, MarkerRecord,
+                      MuscleConfig, MyScores, SetRecord, WorkoutRecord, counts_for_strength,
+                      default_reference, effective_bodyweight, my_scores, tier_references)
 
 REGIONS = ("overall", "upper", "lower", "core")
 
@@ -59,8 +60,10 @@ def load_workouts(conn: sqlite3.Connection, rng: DateRange) -> list[WorkoutRecor
     rng = clamp(conn, rng)
     rows = conn.execute(
         """SELECT w.id, w.begin_time, w.total_volume, w.total_reps, w.duration, w.workout_type,
-                  w.program_id, (SELECT COUNT(*) FROM sets s WHERE s.workout_id = w.id) AS n_sets
-           FROM workouts w WHERE w.deleted_at IS NULL ORDER BY w.begin_time"""
+                  w.program_id, COALESCE(w.title, t.title) AS title,
+                  (SELECT COUNT(*) FROM sets s WHERE s.workout_id = w.id) AS n_sets
+           FROM workouts w LEFT JOIN templates t ON t.id = w.template_id
+           WHERE w.deleted_at IS NULL ORDER BY w.begin_time"""
     ).fetchall()
     out = []
     for r in rows:
@@ -69,7 +72,7 @@ def load_workouts(conn: sqlite3.Connection, rng: DateRange) -> list[WorkoutRecor
             out.append(WorkoutRecord(
                 id=r["id"], day=d, volume=r["total_volume"] or 0, reps=r["total_reps"] or 0,
                 minutes=(r["duration"] or 0) / 60, workout_type=r["workout_type"],
-                sets=r["n_sets"], in_program=bool(r["program_id"])))
+                sets=r["n_sets"], in_program=bool(r["program_id"]), title=r["title"]))
     return out
 
 
@@ -152,49 +155,61 @@ def latest_muscle_scores(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 @dataclass(frozen=True)
 class MuscleSetting:
     muscle: str
-    region: str | None                   # MUSCLE_REGIONS.get(muscle)
-    anchors: tuple[str, ...]             # effective anchors (saved if eligible, else default)
-    modifier: float
-    is_default: bool                     # True when no saved anchor1 is in effect
-    note: str | None                     # set when a saved anchor was ineligible
-    options: list[tuple[str, str, int]]  # (movement_id, name, sessions), ranked
+    region: str | None
+    test_lift_id: str | None
+    test_lift_name: str
+    reference: float | None              # effective absolute ref (always set with defaults)
+    is_override: bool
+    note: str | None                     # missing lift, excluded, or override reason
+    default_reference: float | None      # SL Beginner (or Novice) at BW, Tonal units
+    tiers: dict[str, float]              # tier -> reference in Tonal avgWeight lbs
 
 
 _REGION_ORDER = {"upper": 0, "lower": 1, "core": 2}
 
 
-def _score_settings(conn: sqlite3.Connection, sets: list[SetRecord]) -> list[MuscleSetting]:
-    bests = session_bests(sets)
-    muscle_of = {r["id"]: r["muscle_group"] for r in conn.execute(
-        "SELECT id, muscle_group FROM movements"
-        " WHERE muscle_group IS NOT NULL AND excluded_from_strength = 0")}
-    names = movement_names(conn)
-    by_muscle: dict[str, dict[str, list]] = {}
-    for mid, sessions in bests.items():
-        if mid in muscle_of:
-            by_muscle.setdefault(muscle_of[mid], {})[mid] = sessions
-    prefs = {r["muscle"]: r for r in conn.execute("SELECT * FROM score_prefs")}
+def _resolve_test_lift(conn: sqlite3.Connection, name: str) -> tuple[str | None, str | None]:
+    """Exact movements.name → (id, note). Prefer non-excluded; ambiguous/missing → None."""
+    rows = list(conn.execute(
+        "SELECT id, excluded_from_strength FROM movements WHERE name = ? ORDER BY id", (name,)))
+    if not rows:
+        return None, f"{name} is missing from movements"
+    eligible = [r for r in rows if not r["excluded_from_strength"]]
+    if len(eligible) == 1:
+        return eligible[0]["id"], None
+    if len(eligible) > 1:
+        return None, f"{name} matches more than one movement"
+    return None, f"{name} is excluded from strength"
 
-    out = []
-    for muscle, sessions in by_muscle.items():
-        ranked = rank_candidates(sessions, names)
-        options = [(mid, names.get(mid, mid), len(sessions[mid])) for mid in ranked]
-        pref = prefs.get(muscle)
-        saved1 = pref["anchor1"] if pref else None
-        saved2 = pref["anchor2"] if pref else None
-        notes = []
-        if saved1 in sessions:
-            first, is_default = saved1, False
+
+def _score_profile(conn: sqlite3.Connection) -> tuple[float, str, bool]:
+    """(effective_bodyweight, sex, bodyweight_is_default)."""
+    sex = db.sex(conn)
+    saved = db.bodyweight_lbs(conn)
+    return effective_bodyweight(saved, sex), sex, saved is None
+
+
+def _score_settings(conn: sqlite3.Connection, bodyweight: float, sex: str) -> list[MuscleSetting]:
+    overrides = {r["muscle"]: r for r in conn.execute("SELECT * FROM score_ref_overrides")}
+    out: list[MuscleSetting] = []
+    for muscle, lift_name in TEST_LIFTS.items():
+        lift_id, resolve_note = _resolve_test_lift(conn, lift_name)
+        tiers = tier_references(muscle, bodyweight, sex)
+        default_ref = default_reference(muscle, bodyweight, sex)
+        ov = overrides.get(muscle)
+        if ov is not None:
+            reference = float(ov["reference_lbs"])
+            is_override = True
+            parts = [p for p in (ov["note"], resolve_note) if p]
+            note = "; ".join(parts) or None
         else:
-            first, is_default = ranked[0], True
-            if saved1:
-                notes.append(f"{names.get(saved1, saved1)} is no longer eligible, so the default is used")
-        if saved2 and saved2 not in sessions:
-            notes.append(f"{names.get(saved2, saved2)} (second anchor) is no longer eligible, so it's ignored")
-        note = "; ".join(notes) or None
-        anchors = (first,) + ((saved2,) if saved2 in sessions and saved2 != first else ())
-        out.append(MuscleSetting(muscle, MUSCLE_REGIONS.get(muscle), anchors,
-                                 pref["modifier"] if pref else 1.0, is_default, note, options))
+            reference = default_ref
+            is_override = False
+            note = resolve_note
+        out.append(MuscleSetting(
+            muscle, MUSCLE_REGIONS.get(muscle), lift_id, lift_name,
+            reference, is_override, note, default_ref, tiers,
+        ))
     out.sort(key=lambda s: (_REGION_ORDER.get(s.region, 3), s.muscle))
     return out
 
@@ -204,19 +219,31 @@ def _all_sets(conn: sqlite3.Connection) -> list[SetRecord]:
 
 
 def score_settings(conn: sqlite3.Connection) -> list[MuscleSetting]:
-    return _score_settings(conn, _all_sets(conn))
+    bw, sex, _ = _score_profile(conn)
+    return _score_settings(conn, bw, sex)
 
 
-def load_my_scores(conn: sqlite3.Connection, today: date) -> tuple[MyScores, list[MuscleSetting]]:
-    """Daily series from the data start (or first counting set) to today."""
+def load_my_scores(conn: sqlite3.Connection, today: date
+                   ) -> tuple[MyScores, list[MuscleSetting], float, bool]:
+    """Daily series from the data start (or first counting set) to today.
+
+    Returns (scores, settings, effective_bodyweight, bodyweight_is_default).
+    Scores are empty when there are no counting sets. Unset bodyweight uses
+    the sex default (200 male / 150 female).
+    """
+    bw, sex, bw_default = _score_profile(conn)
+    settings = _score_settings(conn, bw, sex)
     sets = _all_sets(conn)
-    settings = _score_settings(conn, sets)
     counting = [s.day for s in sets if counts_for_strength(s)]
     if not counting:
-        return MyScores({}, {}), settings
+        return MyScores({}, {}), settings, bw, bw_default
     start = db.data_start(conn) or min(counting)
-    configs = [MuscleConfig(s.muscle, s.anchors, s.modifier) for s in settings]
-    return my_scores(sets, configs, start, today), settings
+    configs = [
+        MuscleConfig(s.muscle, (s.test_lift_id,) if s.test_lift_id else (), s.reference)
+        for s in settings
+        if s.test_lift_id and s.reference is not None and s.reference > 0
+    ]
+    return my_scores(sets, configs, start, today), settings, bw, bw_default
 
 
 # --------------------------------------------------------------------------

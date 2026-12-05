@@ -1,4 +1,4 @@
-"""Builds the JSON payloads that static/charts.js renders.
+"""Builds the JSON payloads that design-system/components/bundle.js renders.
 
 Payload: {type, stacked?, datasets:[{label, color, data:[{x,y}], dash?}],
           xmin, xmax, markers?, eras?, callouts, eraLabels?, unit?, yZero?}

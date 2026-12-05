@@ -1,0 +1,22 @@
+<!-- @dsCard group="Navigation" height=180 -->
+<div class="page" style="padding:20px 24px;max-width:none">
+<header class="topbar" style="position:relative">
+  <a class="brand" href="#"><svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="brand-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" style="stop-color: var(--c-overall)"/><stop offset="1" style="stop-color: var(--c-upper)"/></linearGradient></defs><path fill="url(#brand-grad)" d="M3 18.34C3 18.34 4 7.09 7 3L12 4L11 7.09H9V14.25H10C12 11.18 16.14 10.06 18.64 11.18C21.94 12.71 21.64 17.32 18.64 19.36C16.24 21 9 22.43 3 18.34Z"/></svg><span class="brand-text"><span class="brand-name"><span class="brand-tonal">Tonal</span><span class="brand-sep"> - </span><span class="brand-mm">Muscle Memory</span></span>
+    <span class="brand-tag">Telemetry for your Tonal workouts</span></span></a>
+  <div class="nav-menu" id="main-nav">
+    <nav class="nav" aria-label="Main">
+      <a class="nav-link active" href="#">Overview</a><a class="nav-link" href="#">Muscles</a><a class="nav-link" href="#">Lifts</a><a class="nav-link" href="#">Workouts</a><a class="nav-link" href="#">Markers</a>
+    </nav>
+    <form class="profile" method="post" action="#" aria-label="Bodyweight and sex">
+      <label class="ctl"><span class="ctl-label">Sex</span>
+        <select name="sex"><option>Male</option><option>Female</option></select>
+      </label>
+      <label class="ctl"><span class="ctl-label">Bodyweight (lb)</span>
+        <input type="number" name="bodyweight" value="230" min="50" max="500" step="0.1">
+      </label>
+    </form>
+  </div>
+  <div class="sync-pill sync-ok" role="status" title="Last sync today 06:02"><span class="sync-dot" aria-hidden="true"></span><span class="sync-text">Synced 6h ago</span></div>
+  <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false"><span class="nav-toggle-icon" aria-hidden="true"></span><span class="nav-toggle-label">Menu</span></button>
+</header></div>
+<script>MuscleMemory.wireNav(); MuscleMemory.wireProfile();</script>

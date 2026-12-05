@@ -90,3 +90,6 @@ toneget.db*
 
 # Plan execution scratch
 .superpowers/
+
+# Local git worktrees
+.worktrees/

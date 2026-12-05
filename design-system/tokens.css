@@ -1,0 +1,88 @@
+/* Muscle Memory — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --bg: #060a14;
+  --surface-1: #0d1424;
+  --surface-2: #141d33;
+  --border: #1f2b45;
+  --border-lit: rgba(255, 255, 255, 0.06);
+  --text-primary: #eef2fa;
+  --text-secondary: #b4bfd6;
+  --text-muted: #8290ad;
+  --grid: rgba(148, 163, 184, 0.10);
+  --c-overall: #2ee6a6;
+  --c-upper: #38bdf8;
+  --c-lower: #a78bfa;
+  --c-core: #fbbf24;
+  --c-coach: var(--c-upper);
+  --c-free: var(--c-lower);
+  --c-custom: var(--c-overall);
+  --c-other: #64748b;
+  --c-accent: var(--c-overall);
+  --highlight: var(--c-overall);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.10);
+  --era-0: #38bdf8;
+  --era-1: #a78bfa;
+  --era-2: #2ee6a6;
+  --era-3: #fbbf24;
+  --era-4: #fb7185;
+  --primary-top: #18a978;
+  --primary-bottom: #0f7d58;
+  --on-primary: #04130d;
+  --score-top: #8dffd8;
+  --danger-border: #7f2b2b;
+  --danger-text: #f3a6a6;
+  --neg: #f39b7f;
+  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+  --score-glow: 0 0 0 1px rgba(46, 230, 166, 0.08), 0 0 32px -6px rgba(46, 230, 166, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --primary-glow: 0 0 14px -4px rgba(46, 230, 166, 0.7);
+  --nav-active-glow: inset 0 -2px 0 #2ee6a6, 0 6px 14px -8px rgba(46, 230, 166, 0.7);
+  --peak-hover-glow: 0 0 18px -6px rgba(56, 189, 248, 0.6);
+}
+:root {
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-40: 40px;
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius: 14px;
+  --radius-pill: 999px;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+.score-big { font-family: var(--font-display); font-size: 3.2rem; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.page-title { font-family: var(--font-display); font-size: 2.8rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.025em; }
+.kpi-value { font-family: var(--font-display); font-size: 2rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
+.peak-value { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; }
+.brand { font-family: var(--font-display); font-size: 1.12rem; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em; }
+.era-title { font-family: var(--font-display); font-size: 1.08rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; }
+.nav { font-family: var(--font-display); font-size: 0.92rem; line-height: 1.45; font-weight: 600; }
+.section-title { font-family: var(--font-display); font-size: 0.85rem; line-height: 1.2; font-weight: 800; letter-spacing: 0.1em; }
+.sub-title { font-family: var(--font-display); font-size: 0.8rem; line-height: 1.2; font-weight: 600; letter-spacing: 0.04em; }
+.eyebrow { font-family: var(--font-display); font-size: 0.72rem; line-height: 1.45; font-weight: 700; letter-spacing: 0.1em; }
+.kpi-label { font-family: var(--font-display); font-size: 0.7rem; line-height: 1.45; font-weight: 700; letter-spacing: 0.1em; }
+.badge { font-family: var(--font-display); font-size: 0.72rem; line-height: 1.45; font-weight: 700; letter-spacing: 0.04em; }
+.body { font-family: var(--font-sans); font-size: 15px; line-height: 1.45; font-weight: 400; }
+.table { font-family: var(--font-sans); font-size: 0.9rem; line-height: 1.45; font-weight: 400; }
+.kpi-sub { font-family: var(--font-sans); font-size: 0.85rem; line-height: 1.45; font-weight: 500; }
+.caption { font-family: var(--font-sans); font-size: 0.82rem; line-height: 1.45; font-weight: 400; }
+.chart-tick { font-family: var(--font-sans); font-size: 11px; line-height: 1.2; font-weight: 400; }
+.code { font-family: var(--font-mono); font-size: 0.9em; line-height: 1.45; font-weight: 400; }
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
+}

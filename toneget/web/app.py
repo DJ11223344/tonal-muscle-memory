@@ -1,7 +1,8 @@
 """ToneGet web app. LAN-only, no login; read-only toward Tonal.
 
-Its only writes are markers, per-movement preferences and "my score" preferences. It never loads
-credentials (no .env, no credentials.env) and never calls the Tonal API.
+Its only writes are markers, per-movement preferences, bodyweight and my-score
+reference overrides. It never loads credentials (no .env, no credentials.env)
+and never calls the Tonal API.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
-from flask import Flask, abort, g, redirect, render_template, request
+from flask import Flask, abort, g, redirect, render_template, request, send_from_directory
 from markupsafe import Markup
 
 from .. import config, db, queries
@@ -23,6 +24,12 @@ SCORES = ("tonal", "mine")  # whose strength score Overview/Muscles show
 SYNC_STALE_AFTER = timedelta(hours=36)
 NAV = [("Overview", "/"), ("Lifts", "/lifts"), ("Muscles", "/muscles"),
        ("Workouts", "/workouts"), ("Markers", "/markers")]
+
+# The UI's styles, scripts, font and logo come from the repo's design-system/ folder,
+# served at /ds/. Only the runtime files are exposed, not the docs or previews.
+DESIGN_SYSTEM_DIR = Path(__file__).resolve().parents[2] / "design-system"
+DESIGN_SYSTEM_FILES = ("tokens.css", "components/bundle.css", "components/bundle.js")
+DESIGN_SYSTEM_DIRS = ("fonts/", "assets/", "licenses/")
 
 
 def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
@@ -114,7 +121,7 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
 
     @app.before_request
     def _request_context():
-        if request.endpoint == "static":
+        if request.endpoint in ("static", "design_system"):
             return  # CSS/JS need no range, overlay or database
         g.rng = range_for_request()
         g.overlay = overlay_for_request()
@@ -127,17 +134,34 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
     def _inject():
         if "rng" not in g:
             return {}
+        c = conn()
+        sex = db.sex(c)
+        saved_bw = db.bodyweight_lbs(c)
         return {"rng": g.rng, "overlay": g.overlay, "score": g.score, "today": g.today, "link": link,
                 "nav": NAV, "data_start": g.data_start,
                 "sync": sync_status(), "range_presets": m.RANGE_PRESETS,
                 "range_labels": m.RANGE_LABELS, "overlays": OVERLAYS,
+                "sex": sex, "bodyweight": m.effective_bodyweight(saved_bw, sex),
+                "bodyweight_is_default": saved_bw is None,
                 "extra_params": {k: v for k, v in request.args.items()
                                  if k not in ("range", "start", "end", "overlay", "score", "page")}}
+
+    @app.get("/ds/<path:filename>")
+    def design_system(filename):
+        if ".." in filename.split("/") or (
+                filename not in DESIGN_SYSTEM_FILES and not filename.startswith(DESIGN_SYSTEM_DIRS)):
+            abort(404)
+        return send_from_directory(DESIGN_SYSTEM_DIR, filename)  # rejects ../ escapes
 
     # ---------------------------------------------------------------- filters
     @app.template_filter("num")
     def _num(v, digits=0):
         return "–" if v is None else f"{v:,.{digits}f}"
+
+    @app.template_filter("load")
+    def _load(v):
+        """A set's weight: 21.0 -> '21', 22.5 -> '22.5'."""
+        return "–" if v is None else f"{v:,.1f}".removesuffix(".0")
 
     @app.template_filter("hm")
     def _hm(minutes):
@@ -217,7 +241,7 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
         everything = m.DateRange(None, g.today, "all")
         mine_empty = False
         if g.score == "mine":
-            scores, _ = queries.load_my_scores(c, g.today)
+            scores, _, _, _ = queries.load_my_scores(c, g.today)
             mine_empty = not scores.regions
             hist = my_region_history(scores, rng)
             full_hist = my_region_history(scores, everything)
@@ -248,8 +272,6 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
             ({"id": mid, "name": names.get(mid, mid), "sessions": len(ss), "best": max(v for _, v in ss)}
              for mid, ss in plateau_sessions().items() if m.is_plateau(ss, g.today)),
             key=lambda p: p["name"].lower())
-        peaks = [{"id": mid, "name": names.get(mid, mid), "load": load, "e1rm": e1}
-                 for mid, load, e1 in m.peak_lifts(strength_sets)]
 
         all_workouts = queries.load_workouts(c, everything)
         era_cards = m.summarize_eras(eras, all_workouts, full_hist["overall"])
@@ -259,21 +281,36 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
             return [{"id": r[0], "name": names.get(r[0], r[0]), **extra} for r, extra in rows]
         range_bests = m.session_bests(strength_sets)
         all_bests = m.session_bests(s for s in queries.load_sets(c, everything) if s.movement_id not in excluded)
+        peak_sets = m.best_sets(strength_sets)
+        peaks = [{"id": mid, "name": names.get(mid, mid), "e1rm": e1, "best": all_e1,
+                  "pct": pct, "day": day, "weight": peak_sets[mid].weight, "reps": peak_sets[mid].reps}
+                 for mid, e1, all_e1, pct, day in m.peak_lifts(range_bests, all_bests)]
         prs = m.recent_prs(all_bests, g.today)
+        gains_rng = m.DateRange(g.today - timedelta(days=89), g.today, "custom")
+        gains_bests = m.session_bests(
+            s for s in queries.load_sets(c, gains_rng) if s.movement_id not in excluded)
         if g.score == "mine":
-            muscle_scores = {k: pts[-1].value for k, pts in scores.muscles.items() if pts}
+            muscle_hist = {k: [(p.day, p.value) for p in pts] for k, pts in scores.muscles.items()}
         else:
-            muscle_scores = {r["muscle"]: r["score"] for r in queries.latest_muscle_scores(c) if r["score"] is not None}
+            muscle_hist = queries.load_muscle_snapshots(c, everything)
         this_month, last_month = m.month_volumes(all_workouts, g.today)
         per_day, per_session = m.daily_minutes(all_workouts, g.today)
+        top_wo = m.top_workout(all_workouts, g.today)
+        off_peak = m.muscles_off_peak(muscle_hist)
         insights = {
-            "gains": named((r, {"pct": r[1]}) for r in m.lift_gains(range_bests)),
+            "gains": named((r, {"pct": r[1]}) for r in m.lift_gains(gains_bests)),
             "slips": named((r, {"pct": r[1]}) for r in m.lift_slips(range_bests)),
             "prs": named((r, {"day": r[1], "e1rm": r[2]}) for r in prs[:m.INSIGHT_TOP]),
             "pr_count": len(prs),
-            "weak": [{"name": n, "score": s, "pct": p} for n, s, p in m.weakest_muscles(muscle_scores)],
+            "weak": [{"name": n, "score": cur, "peak": peak, "pct": pct}
+                     for n, cur, peak, pct in off_peak],
+            "weak_has_history": any(pts for pts in muscle_hist.values()),
             "this_month": this_month, "last_month": last_month,
             "per_day": per_day, "per_session": per_session,
+            "top_workout": ({"id": top_wo.id, "title": top_wo.title or m.GROUP_LABELS[
+                                m.workout_group(top_wo.workout_type, top_wo.in_program)],
+                            "volume": top_wo.volume, "day": top_wo.day}
+                           if top_wo else None),
         }
         headline = None
         if workouts:
@@ -405,30 +442,53 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
             out.append({"label": name, "color": color, "data": data(measured)})
         return out
 
+    def _fmt_vs_median(pct: float) -> str:
+        if pct < 0:
+            return f"−{abs(pct) * 100:.0f}% vs median"
+        if pct > 0:
+            return f"+{pct * 100:.0f}% vs median"
+        return "0% vs median"
+
     def muscles_mine():
         c = conn()
-        scores, settings = queries.load_my_scores(c, g.today)
-        names = queries.movement_names(c)
+        scores, settings, bw, _bw_default = queries.load_my_scores(c, g.today)
         markers, eras = eras_and_markers()
         overlay = chartdata.overlays(markers, eras, g.overlay)
         hist = my_region_history(scores, g.rng)
         xmin, xmax = x_bounds(g.rng, [d for d, _ in hist["overall"]])
         regions_chart = chartdata.strength_chart(hist, [], xmin, xmax, overlay)
 
+        # Prefer the last point in the selected range; if the muscle has history
+        # but none in range, fall back to the full-series latest (spec).
+        latest_scores: dict[str, float | None] = {}
         rows = []
         for s in settings:
-            pts = [p for p in scores.muscles.get(s.muscle, []) if g.rng.contains(p.day)]
-            last = pts[-1] if pts else None
-            rows.append({"name": s.muscle, "score": last.value if last else None,
-                         "region": REGION_NAMES.get(s.region, "No region"), "key": s.region or "other",
-                         "change": m.range_change([(p.day, p.value) for p in pts]),
-                         "anchors": " + ".join(names.get(a, a) for a in s.anchors),
-                         "modifier": s.modifier, "stale": bool(last and last.stale), "frozen": None})
+            full = scores.muscles.get(s.muscle, [])
+            in_range = [p for p in full if g.rng.contains(p.day)]
+            last = in_range[-1] if in_range else (full[-1] if full else None)
+            latest_scores[s.muscle] = last.value if last else None
+            rows.append({
+                "name": s.muscle,
+                "score": last.value if last else None,
+                "region": REGION_NAMES.get(s.region, "No region"),
+                "key": s.region or "other",
+                "change": m.range_change([(p.day, p.value) for p in in_range]),
+                "test_lift": s.test_lift_name,
+                "stale": bool(last and last.stale),
+                "frozen": None,
+                "vs_median": None,
+                "lagging": False,
+            })
+        bal = m.balance_vs_median(latest_scores)
+        for r in rows:
+            if r["name"] in bal:
+                pct, lagging = bal[r["name"]]
+                r["vs_median"] = _fmt_vs_median(pct)
+                r["lagging"] = lagging
         rows.sort(key=lambda r: (r["score"] is None, -(r["score"] or 0), r["name"]))
         top = max((r["score"] or 0 for r in rows), default=0) or 1
         for r in rows:
             r["pct"] = (r["score"] or 0) / top * 100
-        imb = m.imbalance({r["name"]: r["score"] for r in rows})
 
         trends = []
         for i, name in enumerate(sorted(scores.muscles)):
@@ -437,9 +497,18 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
                 region = m.MUSCLE_REGIONS.get(name, "overall")
                 trends.append((f"muscle-{i}", name, chartdata.line_chart(
                     split_estimated(name, region, pts), pts[0].day, max(pts[-1].day, g.rng.end), overlay)))
-        return render_template("muscles.html", has_any=bool(settings), regions_chart=regions_chart,
-                               ranked=rows, imbalance=imb, trends=trends, snapshot_date=None,
-                               settings=settings, show_score_toggle=True)
+
+        has_scores = bool(scores.muscles)
+        counting = any(
+            m.counts_for_strength(s)
+            for s in queries.load_sets(c, m.DateRange(None, date.max, "all")))
+        has_any = has_scores or counting
+        return render_template(
+            "muscles.html", has_any=has_any, regions_chart=regions_chart,
+            ranked=rows, imbalance=None, trends=trends,
+            snapshot_date=None, settings=settings,
+            need_bodyweight=False, show_score_toggle=True,
+        )
 
     @app.get("/muscles")
     def muscles():
@@ -476,7 +545,30 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
         return render_template("muscles.html", has_any=has_any, regions_chart=regions_chart,
                                ranked=ranked, imbalance=imb, trends=trends,
                                snapshot_date=latest[0]["snapshot_date"] if latest else None,
+                               need_bodyweight=False, settings=None,
                                show_score_toggle=True)
+
+    @app.post("/settings/bodyweight")
+    def save_bodyweight():
+        c = conn()
+        sex = (request.form.get("sex") or "").strip()
+        if sex not in ("male", "female"):
+            abort(400, "sex must be male or female")
+        raw = (request.form.get("bodyweight") or "").strip()
+        try:
+            lbs = float(raw)
+        except ValueError:
+            abort(400, "bodyweight must be a number")
+        if not (m.BODYWEIGHT_MIN <= lbs <= m.BODYWEIGHT_MAX) or lbs != lbs:  # nan
+            abort(400, f"bodyweight must be between {m.BODYWEIGHT_MIN:.0f} and {m.BODYWEIGHT_MAX:.0f} lbs")
+        db.set_sex(c, sex)
+        db.set_bodyweight_lbs(c, lbs)
+        ref = request.headers.get("Referer")
+        if ref:
+            parsed = urlparse(ref)
+            if parsed.netloc == request.host and parsed.path.startswith("/") and not parsed.path.startswith("//"):
+                return redirect(parsed.path + (("?" + parsed.query) if parsed.query else ""))
+        return redirect(link("/"))
 
     @app.post("/settings/my-score")
     def save_my_score():
@@ -484,20 +576,19 @@ def create_app(db_path: Path | None = None, today: date | None = None) -> Flask:
         setting = next((s for s in queries.score_settings(c) if s.muscle == request.form.get("muscle")), None)
         if setting is None:
             abort(404)
-        options = {mid for mid, _, _ in setting.options}
-        anchor1 = request.form.get("anchor1") or ""
-        anchor2 = request.form.get("anchor2") or None
-        if anchor1 not in options or (anchor2 is not None and anchor2 not in options):
-            abort(400, "Anchor lifts must be lifts for this muscle")
-        if anchor2 == anchor1:
-            anchor2 = None
+        if request.form.get("clear"):
+            db.clear_score_ref_override(c, setting.muscle)
+            return redirect(link("/muscles"))
+        note = (request.form.get("note") or "").strip()
+        if not note:
+            abort(400, "note is required when saving a reference override")
         try:
-            modifier = round(float(request.form.get("modifier", "")), 2)
+            reference_lbs = float(request.form.get("reference_lbs", ""))
         except ValueError:
-            abort(400, "Modifier must be a number")
-        if not (m.MODIFIER_MIN <= modifier <= m.MODIFIER_MAX):  # also rejects nan
-            abort(400, f"Modifier must be between {m.MODIFIER_MIN:.2f} and {m.MODIFIER_MAX:.2f}")
-        db.save_score_prefs(c, setting.muscle, anchor1, anchor2, modifier)
+            abort(400, "reference_lbs must be a number")
+        if not (reference_lbs > 0) or reference_lbs != reference_lbs:
+            abort(400, "reference_lbs must be greater than 0")
+        db.save_score_ref_override(c, setting.muscle, reference_lbs, note)
         return redirect(link("/muscles"))
 
     # --------------------------------------------------------------- workouts

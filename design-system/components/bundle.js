@@ -1,3 +1,4 @@
+/* Muscle Memory runtime: chart rendering (charts.js) + mobile nav (nav.js). Needs Chart.js 4, chartjs-adapter-date-fns and chartjs-plugin-annotation loaded first for charts. */
 /* ToneGet charts. Renders every <canvas data-chart="id"> from the JSON in
  * <script type="application/json" id="id-data">. Exposes only renderCharts().
  * Series colours come from CSS custom properties (--c-<name>) in app.css. */
@@ -24,12 +25,13 @@
     if (a >= 1e4) return (v / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
     return Math.round(v).toLocaleString();
   }
+  function isCompact(chart) { return chart.width < 560; }
 
   /* Value labels at line ends: a colour dot (identity) + text in text ink. */
   var endLabels = {
     id: "toneEndLabels",
     afterDatasetsDraw: function (chart) {
-      if (!chart.options.plugins.toneEndLabels) return;
+      if (!chart.options.plugins.toneEndLabels || isCompact(chart)) return;
       var ctx = chart.ctx, items = [];
       chart.data.datasets.forEach(function (ds, i) {
         var meta = chart.getDatasetMeta(i);
@@ -88,6 +90,7 @@
     var out = {}, muted = cssVar("--text-muted"), surface = cssVar("--surface-1"), font = cssVar("--font");
     var eras = cfg.eras || [];
     var eraColors = ["--era-0", "--era-1", "--era-2", "--era-3", "--era-4"];
+    function showLabel(ctx) { return !isCompact(ctx.chart); }
     if (eras.length && cfg.xmin && ms(cfg.xmin) < ms(eras[0].start)) {
       out.preEra = { type: "box", xMin: ms(cfg.xmin), xMax: ms(eras[0].start), backgroundColor: "rgba(0,0,0,0.22)",
         borderWidth: 0, drawTime: "beforeDatasetsDraw" };
@@ -97,7 +100,7 @@
       out["era" + i] = {
         type: "box", xMin: ms(e.start), xMax: ms(e.end) + DAY, backgroundColor: alpha(c, 0.09),
         borderWidth: 0, drawTime: "beforeDatasetsDraw",
-        label: cfg.eraLabels ? { display: true, content: e.label, position: { x: "start", y: "start" },
+        label: cfg.eraLabels ? { display: showLabel, content: e.label, position: { x: "start", y: "start" },
           color: c, font: { size: 11, weight: "700", family: font }, padding: 4 } : { display: false }
       };
     });
@@ -105,13 +108,14 @@
       out["mk" + i] = {
         type: "line", scaleID: "x", value: ms(mk.date), borderColor: mk.is_baseline ? cssVar("--text-secondary") : muted,
         borderWidth: mk.is_baseline ? 2 : 1, borderDash: mk.is_baseline ? [] : [4, 4],
-        label: { display: true, content: mk.label, position: "end", backgroundColor: surface,
+        label: { display: showLabel, content: mk.label, position: "end", backgroundColor: surface,
           color: cssVar("--text-secondary"), font: { size: 11, family: font }, padding: 3 }
       };
     });
     (cfg.callouts || []).forEach(function (c, i) {
       out["co" + i] = {
         type: "label", xValue: ms(c.date), yValue: c.value, content: c.text, yAdjust: -16,
+        display: showLabel,
         backgroundColor: surface, borderColor: cssVar("--warn"), borderWidth: 1, borderRadius: 6,
         color: cssVar("--text-primary"), font: { size: 11, weight: "600", family: font }, padding: 5
       };
@@ -125,6 +129,7 @@
     var aligned = !!(cfg.endLabels || cfg.alignEnd);       // shares the strength chart's x geometry
     var shift = !isLine && cfg.unit === "month" ? 14 * DAY : 0;  // centre monthly bars mid-month
     var pad = aligned ? 0 : (isLine ? 0 : (cfg.unit === "month" ? 16 : 4) * DAY);
+    var eraTop = cfg.eraLabels && (cfg.eras || []).length ? 18 : 4;
     var datasets = cfg.datasets.map(function (ds) {
       var c = color(ds.color);
       var data = ds.data.map(function (p) { return { x: ms(p.x) + shift, y: p.y }; });
@@ -142,7 +147,11 @@
         maxBarThickness: 36, categoryPercentage: 0.85, barPercentage: 0.9 };
     });
     var x = { type: "time", grid: { color: grid, drawTicks: false }, border: { display: false },
-      ticks: { color: muted, font: { family: font, size: 11 }, maxRotation: 0, autoSkipPadding: 18 },
+      ticks: {
+        color: muted, maxRotation: 0, autoSkipPadding: 18,
+        font: { family: font, size: function (ctx) { return isCompact(ctx.chart) ? 10 : 11; } },
+        maxTicksLimit: function (ctx) { return isCompact(ctx.chart) ? 4 : undefined; }
+      },
       time: { tooltipFormat: cfg.unit === "month" ? "MMM yyyy" : "d MMM yyyy" } };
     if (cfg.unit) x.time.unit = cfg.unit;
     if (cfg.xmin) x.min = ms(cfg.xmin) - pad;
@@ -150,8 +159,11 @@
     if (cfg.stacked) x.stacked = true;
     if (aligned) x.offset = false;
     var y = { grid: { color: grid, drawTicks: false }, border: { display: false }, beginAtZero: !!cfg.yZero,
-      afterFit: function (scale) { scale.width = 52; },   // same y-axis width on every chart
-      ticks: { color: muted, font: { family: font, size: 11 }, padding: 6, callback: function (v) { return fmt(v); } } };
+      afterFit: function (scale) { scale.width = isCompact(scale.chart) ? 40 : 52; },
+      ticks: {
+        color: muted, padding: 6, callback: function (v) { return fmt(v); },
+        font: { family: font, size: function (ctx) { return isCompact(ctx.chart) ? 10 : 11; } }
+      } };
     if (cfg.stacked) y.stacked = true;
     if (cfg.yLabel) y.title = { display: false, text: cfg.yLabel };
     return {
@@ -159,7 +171,12 @@
       data: { datasets: datasets },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false, normalized: true,
-        layout: { padding: { right: aligned ? 104 : 6, top: cfg.eraLabels && (cfg.eras || []).length ? 18 : 4 } },
+        layout: {
+          padding: function (ctx) {
+            var right = aligned ? (isCompact(ctx.chart) ? 8 : 104) : 6;
+            return { right: right, top: eraTop };
+          }
+        },
         interaction: isLine ? { mode: "index", intersect: false } : { mode: cfg.stacked ? "index" : "nearest", intersect: !cfg.stacked },
         scales: { x: x, y: y },
         plugins: {
@@ -253,5 +270,86 @@
     });
   }
 
-  window.renderCharts = renderCharts;
+  window.MuscleMemory = window.MuscleMemory || {};
+  window.MuscleMemory.renderCharts = renderCharts;
+  window.renderCharts = renderCharts;  // the app calls the bare name
+})();
+
+/* Mobile nav (from nav.js): hamburger toggle for the topbar. Adds .js so CSS
+ * can hide the open-by-default nav; Escape and outside click close the menu.
+ * MuscleMemory.wireNav(root?) wires the first .topbar under root (default document). */
+(function () {
+  "use strict";
+  document.documentElement.classList.add("js");
+  function wireNav(root) {
+    root = root || document;
+    var header = root.querySelector(".topbar");
+    var toggle = root.querySelector(".nav-toggle");
+    var nav = header && header.querySelector(".nav");
+    if (!header || !toggle || !nav || header._mmNav) return;
+    header._mmNav = true;
+  function setOpen(open) {
+      header.classList.toggle("nav-open", open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    toggle.addEventListener("click", function () {
+      setOpen(!header.classList.contains("nav-open"));
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") setOpen(false);
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!header.classList.contains("nav-open")) return;
+      if (!header.contains(e.target)) setOpen(false);
+    });
+  }
+  window.MuscleMemory = window.MuscleMemory || {};
+  window.MuscleMemory.wireNav = wireNav;
+})();
+
+/* Profile auto-save: the topbar form has no Save button. Sex saves on change;
+ * bodyweight saves after a pause in typing, or at once on Enter / blur.
+ * Invalid or unchanged values never submit.
+ * MuscleMemory.wireProfile(root?, delayMs?) wires the first form.profile under root. */
+(function () {
+  "use strict";
+  function wireProfile(root, delayMs) {
+    root = root || document;
+    delayMs = delayMs == null ? 1000 : delayMs;
+    var form = root.querySelector("form.profile");
+    if (!form || form._mmProfile) return;
+    form._mmProfile = true;
+    var sex = form.elements.sex;
+    var bw = form.elements.bodyweight;
+    var saved = { sex: sex && sex.value, bw: bw && bw.value };
+    var timer = null;
+    var submitting = false;
+
+    function save() {
+      clearTimeout(timer);
+      if (submitting || !form.checkValidity()) return;
+      if (sex.value === saved.sex && Number(bw.value) === Number(saved.bw)) return;
+      submitting = true;
+      form.setAttribute("aria-busy", "true");
+      form.submit();
+    }
+
+    if (sex) sex.addEventListener("change", save);
+    if (bw) {
+      bw.addEventListener("input", function () {
+        clearTimeout(timer);
+        timer = setTimeout(save, delayMs);
+      });
+      bw.addEventListener("change", save);
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      save();
+    });
+  }
+  window.MuscleMemory = window.MuscleMemory || {};
+  window.MuscleMemory.wireProfile = wireProfile;
 })();

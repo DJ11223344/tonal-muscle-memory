@@ -4,21 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Overview{% endblock %} · Tonal - Muscle Memory</title>
-  <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="icon" href="{{ url_for('design_system', filename='assets/Logos/muscle-memory-mark.svg', v=2) }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('design_system', filename='tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('design_system', filename='components/bundle.css') }}">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="{{ link('/') }}"><svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="brand-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" style="stop-color: var(--c-overall)"/><stop offset="1" style="stop-color: var(--c-upper)"/></linearGradient></defs><path fill="url(#brand-grad)" d="M3 18.34C3 18.34 4 7.09 7 3L12 4L11 7.09H9V14.25H10C12 11.18 16.14 10.06 18.64 11.18C21.94 12.71 21.64 17.32 18.64 19.36C16.24 21 9 22.43 3 18.34Z"/></svg><span class="brand-text"><span class="brand-name"><span class="brand-tonal">Tonal</span><span class="brand-sep"> - </span><span class="brand-mm">Muscle Memory</span></span>
       <span class="brand-tag">Telemetry for your Tonal workouts</span></span></a>
-    <nav class="nav" aria-label="Main">
-      {%- for label, path in nav %}
-      <a class="nav-link{% if request.path == path or (path != '/' and request.path.startswith(path)) %} active{% endif %}" href="{{ link(path) }}">{{ label }}</a>
-      {%- endfor %}
-    </nav>
+    <div class="nav-menu" id="main-nav">
+      <nav class="nav" aria-label="Main">
+        {%- for label, path in nav %}
+        <a class="nav-link{% if request.path == path or (path != '/' and request.path.startswith(path)) %} active{% endif %}" href="{{ link(path) }}">{{ label }}</a>
+        {%- endfor %}
+      </nav>
+      <form class="profile" method="post" action="{{ link('/settings/bodyweight') }}" aria-label="Bodyweight and sex">
+        <label class="ctl"><span class="ctl-label">Sex</span>
+          <select name="sex" required>
+            <option value="male" {% if sex == 'male' %}selected{% endif %}>Male</option>
+            <option value="female" {% if sex == 'female' %}selected{% endif %}>Female</option>
+          </select>
+        </label>
+        <label class="ctl"><span class="ctl-label">Bodyweight (lb)</span>
+          <input type="number" name="bodyweight" min="50" max="500" step="0.1"
+                 value="{{ '%.1f'|format(bodyweight) if bodyweight is not none else '' }}"
+                 required {% if bodyweight_is_default %}title="Using default {{ '%.0f'|format(bodyweight) }} lb – enter yours"{% endif %}>
+        </label>
+      </form>
+    </div>
     <div class="sync-pill sync-{{ sync.state }}" role="status" title="{{ sync.text }}">
       <span class="sync-dot" aria-hidden="true"></span><span class="sync-text">{{ sync.short }}</span>
     </div>
+    <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false">
+      <span class="nav-toggle-icon" aria-hidden="true"></span>
+      <span class="nav-toggle-label">Menu</span>
+    </button>
   </header>
 
   {% if sync.stale or sync.failed %}
@@ -42,7 +62,7 @@
   <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
   <script src="{{ url_for('static', filename='vendor/chartjs-adapter-date-fns.bundle.min.js') }}"></script>
   <script src="{{ url_for('static', filename='vendor/chartjs-plugin-annotation.min.js') }}"></script>
-  <script src="{{ url_for('static', filename='charts.js') }}"></script>
-  <script>renderCharts();</script>
+  <script src="{{ url_for('design_system', filename='components/bundle.js') }}"></script>
+  <script>MuscleMemory.wireNav(); MuscleMemory.wireProfile(); MuscleMemory.renderCharts();</script>
 </body>
 </html>

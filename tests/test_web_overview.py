@@ -27,7 +27,7 @@ def test_overview_with_data(seeded, make_client):
     labels = [d["label"] for d in s["datasets"]]
     assert labels == ["Overall", "Upper", "Lower", "Core"]
     assert [d["label"] for d in v["datasets"]] == ["Coach programs", "Free lift", "Custom", "Other"]
-    assert "Bench Press" in html  # peak lifts grid
+    assert "Peak lifts" in html and "vs each lift's all-time best" in html
     assert "2 Workouts" in html  # deleted workout excluded from the headline
     assert "vendor/chart.umd.min.js" in html and "cdn" not in html.lower()
 
@@ -120,6 +120,13 @@ def test_nav_preserves_range(seeded, make_client):
         assert "range=3m" in href and "overlay=eras" in href, href
 
 
+def test_nav_toggle_present(seeded, make_client):
+    html = make_client(today=TODAY).get("/").get_data(as_text=True)
+    assert 'class="nav-toggle"' in html
+    assert 'aria-controls="main-nav"' in html
+    assert 'id="main-nav"' in html
+
+
 def test_sync_status_ok(seeded, make_client):
     run = db.start_sync_run(seeded)
     db.finish_sync_run(seeded, run, "ok", 2)
@@ -177,19 +184,60 @@ def test_headline_matches_reference_style(seeded, make_client):
 
 def test_insight_cards_replace_duplicate_kpis(seeded, make_client):
     html = make_client(today=TODAY).get("/?range=all").get_data(as_text=True)
-    for label in ("This month", "Daily average", "Sets", "Reps &amp; time",
-                  "Biggest gainer", "Recent PRs", "Slipping", "Weakest link"):
+    for label in ("This month", "Daily average", "Reps &amp; time", "Biggest workout",
+                  "Biggest gainer", "Recent PRs", "Slipping", "Furthest from best"):
         assert f">{label}<" in html, label
+    assert ">Sets<" not in html and "Weakest link" not in html
     assert "Upper body score" not in html and "Lower body score" not in html
-    assert 'href="/muscles' in html  # weakest link points at the Muscles page
+    assert 'href="/muscles' in html  # furthest-from-best points at the Muscles page
+    assert "strength-tracked" in html  # sets folded into Reps &amp; time
+    assert "last 30 days" in html  # biggest workout window
 
 
 def test_insight_cards_empty_range(seeded, make_client):
     r = make_client(today=TODAY).get("/?range=custom&start=2020-01-01&end=2020-01-31")
     assert r.status_code == 200
     html = r.get_data(as_text=True)
-    assert ">Biggest gainer<" in html and "No lift improved" in html
+    assert ">Biggest gainer<" in html and "No lift improved in the last 90 days" in html
     assert "No lift slipped" in html
+
+
+def test_biggest_gainer_uses_fixed_90_day_window(db_file, make_client):
+    """Gainer ignores the selected range and always looks at the last 90 days."""
+    from toneget import db
+    conn = db.connect(db_file)
+    today = TODAY
+    with conn:
+        for i, (days_ago, weight) in enumerate([(80, 100), (40, 150)]):
+            day = today - timedelta(days=days_ago)
+            db.upsert_workout(conn, {
+                "id": f"g{i}", "beginTime": f"{day.isoformat()}T15:00:00Z",
+                "totalVolume": weight * 10, "totalReps": 10, "totalDuration": 1800,
+                "workoutType": "Custom", "title": f"Gain day {i}",
+                "workoutSetActivity": [{
+                    "id": f"gs{i}", "movementId": "m-curl",
+                    "beginTime": f"{day.isoformat()}T15:05:00Z",
+                    "avgWeight": weight, "repCount": 8, "oneRepMax": weight * 1.2,
+                    "volume": weight * 8, "sortOrder": 1,
+                    "eccentric": False, "chains": False, "dropSet": False,
+                    "warmUp": False, "spotterMode": "OFF",
+                }],
+            })
+        db.upsert_movement(conn, "m-curl", "Bicep Curl", "Biceps")
+    # Short range that excludes both sessions — card should still show the gain.
+    html = make_client(today=today).get("/?range=4w").get_data(as_text=True)
+    assert ">Biggest gainer<" in html
+    assert "Bicep Curl" in html and "+50%" in html
+    assert "last 90 days" in html
+
+
+def test_biggest_workout_uses_template_title(seeded, make_client):
+    """Null workouts.title falls back to the joined template title (like Workouts pages)."""
+    html = make_client(today=TODAY).get("/?range=all").get_data(as_text=True)
+    assert ">Biggest workout<" in html
+    # Fixture: Mar 2 coach session is the only non-deleted workout in the 30-day window.
+    assert "Synthetic Program Day 2" in html
+    assert "1.6k" in html or "1,600" in html
 
 
 def test_hm_filter(make_client):
@@ -202,6 +250,45 @@ def test_brand_has_flexed_bicep_logo_and_favicon(seeded, make_client):
     c = make_client(today=TODAY)
     html = c.get("/?range=all").get_data(as_text=True)
     assert '<svg class="brand-logo"' in html and 'aria-hidden="true"' in html
-    assert 'rel="icon" href="/static/logo.svg"' in html
-    r = c.get("/static/logo.svg")
+    assert 'rel="icon" href="/ds/assets/Logos/muscle-memory-mark.svg?v=' in html
+    r = c.get("/ds/assets/Logos/muscle-memory-mark.svg")
     assert r.status_code == 200 and b"<svg" in r.data
+
+
+def test_pages_load_the_design_system(seeded, make_client):
+    html = make_client(today=TODAY).get("/?range=all").get_data(as_text=True)
+    tokens = html.index('href="/ds/tokens.css"')
+    bundle_css = html.index('href="/ds/components/bundle.css"')
+    assert tokens < bundle_css
+    chart_lib = html.index("/static/vendor/chartjs-plugin-annotation.min.js")
+    bundle_js = html.index('src="/ds/components/bundle.js"')
+    assert chart_lib < bundle_js
+    assert "MuscleMemory.wireNav()" in html and "MuscleMemory.renderCharts()" in html
+    assert "/static/app.css" not in html and "/static/charts.js" not in html and "/static/nav.js" not in html
+
+
+def test_peak_tiles_show_e1rm_and_the_set_behind_it(seeded, make_client):
+    with seeded:  # the fixture has two workouts; a peak needs three sessions
+        seeded.execute("INSERT INTO workouts SELECT 'w-peak', strftime('%Y-%m-%dT%H:%M:%SZ', begin_time, '+1 day'),"
+                       " end_time, duration, workout_type, template_id, program_id, title, total_volume,"
+                       " total_reps, deleted_at, raw_json FROM workouts WHERE deleted_at IS NULL"
+                       " ORDER BY begin_time DESC LIMIT 1")
+    wids = [r[0] for r in seeded.execute(
+        "SELECT id FROM workouts WHERE deleted_at IS NULL ORDER BY begin_time LIMIT 3")]
+    assert len(wids) == 3 and wids[-1] == "w-peak"
+    with seeded:
+        # Three sessions of a curl; the last one's 21 x 15 carries Tonal's 1RM of 32.1.
+        for i, (wid, weight, reps, one_rm) in enumerate(
+                [(wids[0], 20, 10, None), (wids[1], 20, 12, None), (wids[2], 21, 15, 32.1)]):
+            seeded.execute("INSERT INTO sets (workout_id, movement_id, weight, rep_count, one_rep_max,"
+                           " mode, sort_order) VALUES (?, 'm-peak-curl', ?, ?, ?, 'standard', ?)",
+                           (wid, weight, reps, one_rm, 90 + i))
+    html = make_client(today=TODAY).get("/?range=all").get_data(as_text=True)
+    tiles = re.findall(r'<a class="peak".*?</a>', html, re.S)
+    assert any("21 × 15 = 32.1" in t and ">32.1 lb<" in t for t in tiles), tiles
+    assert "At peak" not in html
+    for tile in tiles:
+        val = re.search(r'class="peak-val">([\d,]+\.\d) lb<', tile)
+        sub = re.search(r'class="muted">([\d,.]+) × (\d+) = ([\d,]+\.\d)\b', tile)
+        assert val and sub, tile
+        assert sub.group(3) == val.group(1)
