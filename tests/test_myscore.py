@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from toneget import metrics as m
 from toneget.metrics import SetRecord
 
@@ -54,13 +56,12 @@ def test_anchor_series_no_data_is_empty():
     assert m.anchor_series([(d(20), 50.0)], d(1), d(10)) == []   # first session after end
 
 
-def test_muscle_series_mean_times_modifier_and_flags():
-    a = [m.ScorePoint(d(1), 100.0), m.ScorePoint(d(2), 100.0, stale=True)]
-    b = [m.ScorePoint(d(1), 60.0, estimated=True), m.ScorePoint(d(2), 80.0)]
-    assert m.muscle_series([a, b], 0.5) == [m.ScorePoint(d(1), 40.0, estimated=True),
-                                            m.ScorePoint(d(2), 45.0, stale=True)]
-    assert m.muscle_series([a, []], 1.0) == a               # anchor with no data is ignored
-    assert m.muscle_series([[], []], 1.0) == []
+def test_muscle_series_scales_by_reference():
+    a = [m.ScorePoint(d(1), 50.0), m.ScorePoint(d(2), 50.0, stale=True)]
+    assert m.muscle_series([a], 25.0) == [
+        m.ScorePoint(d(1), 200.0), m.ScorePoint(d(2), 200.0, stale=True)]
+    assert m.muscle_series([a], 0.0) == []
+    assert m.muscle_series([[], []], 25.0) == []
 
 
 def test_rank_candidates_sessions_then_best_then_name():
@@ -70,27 +71,58 @@ def test_rank_candidates_sessions_then_best_then_name():
     assert m.rank_candidates(sessions, names) == ["x", "w", "z", "y"]
 
 
+def test_my_scores_uses_reference_not_modifier():
+    sets = [SetRecord("w1", "bench", d(1), 100, 5, 80.0, "standard"),
+            SetRecord("w1", "row", d(1), 100, 5, 60.0, "standard")]
+    cfg = [m.MuscleConfig("Chest", ("bench",), 40.0),
+           m.MuscleConfig("Back", ("row",), 30.0)]
+    out = m.my_scores(sets, cfg, d(1), d(1))
+    assert out.muscles["Chest"][0].value == 200.0   # 80/40*100
+    assert out.muscles["Back"][0].value == 200.0
+    assert out.regions["upper"][0].value == 200.0
+    assert out.regions["overall"][0].value == 200.0
+
+
 def test_my_scores_regions_overall_and_unknown_muscle():
     sets = [SetRecord("w1", "bench", d(1), 100, 5, 120.0, "standard"),
             SetRecord("w1", "row", d(1), 100, 5, 80.0, "standard"),
             SetRecord("w1", "squat", d(1), 100, 5, 200.0, "standard"),
             SetRecord("w1", "grip", d(1), 100, 5, 999.0, "standard"),
             SetRecord("w1", "bench", d(1), 200, 5, 500.0, "warmup")]      # not counting
-    cfg = [m.MuscleConfig("Chest", ("bench",)), m.MuscleConfig("Back", ("row",), 2.0),
-           m.MuscleConfig("Quads", ("squat",)), m.MuscleConfig("Forearms", ("grip",)),
-           m.MuscleConfig("Abs", ())]
+    cfg = [m.MuscleConfig("Chest", ("bench",), 120.0), m.MuscleConfig("Back", ("row",), 40.0),
+           m.MuscleConfig("Quads", ("squat",), 200.0), m.MuscleConfig("Forearms", ("grip",), 100.0),
+           m.MuscleConfig("Abs", (), 50.0)]
     out = m.my_scores(sets, cfg, d(1), d(3))
     assert set(out.muscles) == {"Chest", "Back", "Quads", "Forearms"}
-    assert out.muscles["Chest"][0].value == 120.0
-    assert out.regions["upper"][0].value == 140.0          # mean(120, 80*2)
-    assert out.regions["lower"][0].value == 200.0
+    assert out.muscles["Chest"][0].value == 100.0          # 120/120*100
+    assert out.regions["upper"][0].value == 150.0          # mean(100, 80/40*100)
+    assert out.regions["lower"][0].value == 100.0
     assert "core" not in out.regions                       # no data -> left out
-    assert out.regions["overall"][0].value == 170.0        # mean(upper, lower); Forearms ignored
+    assert out.regions["overall"][0].value == 125.0        # mean(upper, lower); Forearms ignored
     assert len(out.regions["overall"]) == 3
 
 
 def test_my_scores_no_sets():
-    assert m.my_scores([], [m.MuscleConfig("Chest", ("bench",))], d(1), d(3)) == m.MyScores({}, {})
+    assert m.my_scores([], [m.MuscleConfig("Chest", ("bench",), 100.0)], d(1), d(3)) == m.MyScores({}, {})
+
+
+def test_balance_vs_median_and_lagging():
+    bal = m.balance_vs_median({"A": 100.0, "B": 80.0, "C": 60.0, "D": None})
+    assert set(bal) == {"A", "B", "C"}
+    assert bal["B"][0] == 0.0                      # median 80
+    assert bal["A"][0] == pytest.approx(0.25) and not bal["A"][1]
+    assert bal["C"][0] == pytest.approx(-0.25) and bal["C"][1]  # < -15%
+    assert m.balance_vs_median({"A": 100.0}) == {"A": (0.0, False)}
+    assert m.balance_vs_median({}) == {}
+
+
+def test_test_lifts_cover_scored_muscles():
+    assert m.TEST_LIFTS["Hamstrings"] == "Neutral Grip Deadlift"
+    assert set(m.TEST_LIFTS) == {
+        "Shoulders", "Back", "Hamstrings", "Quads", "Biceps",
+        "Chest", "Triceps", "Glutes", "Abs", "Obliques",
+    }
+    assert "Calves" not in m.TEST_LIFTS
 
 
 def test_points_slices_to_range():

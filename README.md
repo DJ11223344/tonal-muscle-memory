@@ -107,14 +107,15 @@ region and muscle, and weekly/monthly volume. Everything works over any date
 range, with baseline markers to leave out bad early data and shaded training
 eras.
 
-Overview and Muscles have a **Tonal | Mine** score toggle. "Mine" is your own
-strength score, calculated from your sets. Each muscle has one or two anchor
-lifts, and its score is your best estimated 1RM on those lifts over the last 28
-days, times a modifier you set for how strong you judge that muscle to be.
-Regions average their muscles, and Overall averages the regions. Choose the
-anchors and modifiers in the "My score" card on the Muscles page (in Mine
-mode). By default each muscle uses the lift you've done most often for it,
-with a modifier of 1.00.
+Overview and Muscles have a **Tonal | Relative** score toggle. "Relative" puts every
+muscle on one shared scale: **100 means Strength Level Beginner at your
+bodyweight and sex** (after Tonal conversion). Each of the ten scored muscles
+has a fixed test lift; the score is best e1RM on that lift over the last 28
+days ÷ Beginner reference × 100, with no cap. Regions average their muscles,
+and Overall averages the regions. Enter bodyweight and sex in the top bar;
+optional per-muscle reference overrides on Muscles (Relative) need a written reason.
+Muscles more than 15% below your median get a lagging badge. Calves stay out
+of Relative regions until there is a real calf lift.
 
 ### Run it daily on a Raspberry Pi
 

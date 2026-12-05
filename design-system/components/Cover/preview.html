@@ -1,0 +1,45 @@
+<!-- @dsCard height=288 -->
+<div class="mm-cover">
+  <svg class="mm-art" viewBox="0 0 960 288" width="960" height="288" aria-hidden="true">
+    <!--
+      blocks: text-secondary 64×96 (relief tint), c-lower 88×152, c-core 40×40, c-upper 112×216, c-overall 136×288 (bleeds off the top); corners radius (14px), core block radius-md
+      arrangement: bottom-anchored columns rising left to right from x=496, space-16 apart: the "gains" read of a strength log, tallest in the brand emerald
+      pattern: dot grid (precise/technical row): "Telemetry for your Tonal workouts" and a chart-first UI, so a measured grid at one spacing step
+      scales: pitch space-24, gaps space-16, dots r=2 in text-muted, radii radius / radius-md
+    -->
+    <g class="dots">
+      <circle cx="508" cy="28" r="2"/><circle cx="532" cy="28" r="2"/><circle cx="556" cy="28" r="2"/><circle cx="580" cy="28" r="2"/><circle cx="604" cy="28" r="2"/><circle cx="628" cy="28" r="2"/>
+      <circle cx="508" cy="52" r="2"/><circle cx="532" cy="52" r="2"/><circle cx="556" cy="52" r="2"/><circle cx="580" cy="52" r="2"/><circle cx="604" cy="52" r="2"/><circle cx="628" cy="52" r="2"/>
+      <circle cx="508" cy="76" r="2"/><circle cx="532" cy="76" r="2"/><circle cx="556" cy="76" r="2"/><circle cx="580" cy="76" r="2"/><circle cx="604" cy="76" r="2"/>
+      <circle cx="508" cy="100" r="2"/><circle cx="532" cy="100" r="2"/><circle cx="556" cy="100" r="2"/>
+      <circle cx="508" cy="124" r="2"/><circle cx="532" cy="124" r="2"/><circle cx="556" cy="124" r="2"/>
+      <circle cx="508" cy="148" r="2"/><circle cx="532" cy="148" r="2"/><circle cx="556" cy="148" r="2"/>
+    </g>
+    <rect class="b-s2 r-lg" x="496" y="192" width="64" height="110"/>
+    <rect class="b-lower r-lg" x="576" y="136" width="88" height="166"/>
+    <rect class="b-core r-md" x="680" y="80" width="40" height="40"/>
+    <rect class="b-upper r-lg" x="680" y="136" width="112" height="166"/>
+    <rect class="b-overall r-lg" x="808" y="-20" width="136" height="322"/>
+  </svg>
+  <div class="mm-name">
+    <div class="mm-title">Muscle<br>Memory</div>
+    <div class="mm-tag">Telemetry for your Tonal workouts</div>
+  </div>
+</div>
+<style>
+  html, body { margin: 0; background: var(--bg); }
+  .mm-cover { position: relative; width: 960px; height: 288px; overflow: hidden; background: var(--bg); }
+  .mm-art { position: absolute; inset: 0; }
+  .dots circle { fill: var(--text-muted); }
+  .b-s2 { fill: var(--text-secondary); }
+  .b-lower { fill: var(--c-lower); }
+  .b-core { fill: var(--c-core); }
+  .b-upper { fill: var(--c-upper); }
+  .b-overall { fill: var(--c-overall); }
+  .r-lg { rx: var(--radius); }
+  .r-md { rx: var(--radius-md); }
+  .mm-name { position: absolute; left: 40px; bottom: 32px; max-width: 440px; }
+  .mm-title { font-family: var(--font-display); font-weight: 700; font-size: 104px; line-height: 0.95; letter-spacing: -0.025em; color: var(--text-primary); }
+  .mm-tag { margin-top: 16px; font-family: var(--font-sans); font-size: 14px; color: var(--text-muted); }
+</style>
+<script></script>

@@ -26,9 +26,9 @@
     {% if kpi.workouts == 0 %}<p class="muted">No workouts in this range. Try a wider range.</p>{% endif %}
   </div>
   <div class="score-card">
-    <p class="eyebrow">{% if score == 'mine' %}My overall score{% else %}Overall strength score{% endif %}</p>
+    <p class="eyebrow">{% if score == 'mine' %}Relative overall score{% else %}Overall strength score{% endif %}</p>
     <p class="score-big">{{ kpi.overall.end|num if kpi.overall else '–' }}</p>
-    <p class="score-sub">{% if mine_empty %}My score needs strength sets on lifts tagged with an upper, lower or core muscle (not warm-up, eccentric, chains, drop-set or iso).{% else %}{{ kpi.overall|change }}{% endif %}</p>
+    <p class="score-sub">{% if mine_empty %}The relative score needs strength sets on lifts tagged with an upper, lower or core muscle (not warm-up, eccentric, chains, drop-set or iso).{% else %}{{ kpi.overall|change }}{% endif %}</p>
   </div>
 </section>
 
@@ -40,17 +40,23 @@
   <div class="kpi kpi-now"><p class="kpi-label">Daily average</p>
     <p class="kpi-value">{{ ins.per_day|hm }}<small>/day</small></p>
     <p class="kpi-sub">last 30 days · {{ ins.per_session|hm }} per session</p></div>
-  <div class="kpi"><p class="kpi-label">Sets</p><p class="kpi-value">{{ kpi.sets|num }}</p>
-    <p class="kpi-sub">{{ kpi.strength_sets|num }} strength-tracked</p></div>
   <div class="kpi"><p class="kpi-label">Reps &amp; time</p><p class="kpi-value">{{ kpi.reps|num }}</p>
-    <p class="kpi-sub">{{ kpi.hours|num(1) }} hrs total</p></div>
+    <p class="kpi-sub">{{ kpi.hours|num(1) }} hrs total</p>
+    <p class="kpi-more">{{ kpi.sets|num }} sets · {{ kpi.strength_sets|num }} strength-tracked</p></div>
+  <div class="kpi insight kpi-now"><p class="kpi-label">Biggest workout</p>
+    {% if ins.top_workout %}{% set tw = ins.top_workout %}
+    <p class="kpi-value">{{ tw.volume|compact }} <small>lbs</small></p>
+    <p class="kpi-sub"><a href="{{ link('/workouts/' ~ tw.id) }}">{{ tw.title }}</a> · {{ tw.day|d('%d %b') }}</p>
+    <p class="kpi-more">last 30 days</p>
+    {% else %}<p class="kpi-value">–</p><p class="kpi-sub">No workouts in 30 days.</p>{% endif %}
+  </div>
 
   <div class="kpi insight kpi-win"><p class="kpi-label">Biggest gainer</p>
     {% if ins.gains %}{% set top = ins.gains[0] %}
     <p class="kpi-value">+{{ top.pct|num }}%</p>
-    <p class="kpi-sub"><a href="{{ link('/lifts/' ~ top.id) }}">{{ top.name }}</a></p>
+    <p class="kpi-sub"><a href="{{ link('/lifts/' ~ top.id) }}">{{ top.name }}</a> · last 90 days</p>
     {% if ins.gains|length > 1 %}<p class="kpi-more">{% for r in ins.gains[1:] %}<a href="{{ link('/lifts/' ~ r.id) }}">{{ r.name }}</a> +{{ r.pct|num }}%{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-    {% else %}<p class="kpi-value">–</p><p class="kpi-sub">No lift improved in this range.</p>{% endif %}
+    {% else %}<p class="kpi-value">–</p><p class="kpi-sub">No lift improved in the last 90 days.</p>{% endif %}
   </div>
   <div class="kpi insight kpi-pr"><p class="kpi-label">Recent PRs</p>
     <p class="kpi-value">{{ ins.pr_count }}</p>
@@ -66,12 +72,13 @@
     {% if ins.slips|length > 1 %}<p class="kpi-more">{% for r in ins.slips[1:] %}<a href="{{ link('/lifts/' ~ r.id) }}">{{ r.name }}</a> −{{ r.pct|num }}%{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
     {% else %}<p class="kpi-value">–</p><p class="kpi-sub">No lift slipped. Nice.</p>{% endif %}
   </div>
-  <div class="kpi insight kpi-bad"><p class="kpi-label">Weakest link</p>
+  <div class="kpi insight kpi-bad"><p class="kpi-label">Furthest from best</p>
     {% if ins.weak %}{% set top = ins.weak[0] %}
-    <p class="kpi-value">{{ top.name }}</p>
-    <p class="kpi-sub"><a href="{{ link('/muscles') }}">{{ top.score|num }} · {{ top.pct|num }}% of your strongest</a></p>
-    {% if ins.weak|length > 1 %}<p class="kpi-more">{% for r in ins.weak[1:] %}{{ r.name }} {{ r.pct|num }}%{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-    {% else %}<p class="kpi-value">–</p><p class="kpi-sub"><a href="{{ link('/muscles') }}">Needs scores for 2+ muscles.</a></p>{% endif %}
+    <p class="kpi-value">−{{ top.pct|num }}%</p>
+    <p class="kpi-sub"><a href="{{ link('/muscles') }}">{{ top.name }}</a> · {{ top.score|num }} vs peak {{ top.peak|num }}</p>
+    {% if ins.weak|length > 1 %}<p class="kpi-more">{% for r in ins.weak[1:] %}{{ r.name }} −{{ r.pct|num }}%{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    {% elif ins.weak_has_history %}<p class="kpi-value">–</p><p class="kpi-sub"><a href="{{ link('/muscles') }}">Every muscle is at its best.</a></p>
+    {% else %}<p class="kpi-value">–</p><p class="kpi-sub"><a href="{{ link('/muscles') }}">Needs muscle score history.</a></p>{% endif %}
   </div>
 </section>
 
@@ -117,18 +124,21 @@
 
 <div class="split">
   <section class="card">
-    <div class="card-head"><h2>Peak lifts</h2><p class="muted">Best working load in range (best e1RM)</p></div>
+    {% set all_at_peak = peaks and peaks|selectattr('pct', 'ge', 100)|list|length == peaks|length %}
+    <div class="card-head"><h2>Peak lifts</h2>
+      <p class="muted">{% if all_at_peak %}Recent all-time best e1RMs (≥3 sessions){% else %}Your best e1RM in range vs each lift's all-time best{% endif %}</p>
+    </div>
     {% if peaks %}
     <div class="peak-grid">
       {% for p in peaks %}
       <a class="peak" href="{{ link('/lifts/' ~ p.id) }}">
         <span class="peak-name">{{ p.name }}</span>
-        <span class="peak-val">{{ p.load|num }} lb</span>
-        <span class="muted">e1RM {{ p.e1rm|num }}</span>
+        <span class="peak-val">{{ p.e1rm|num(1) }} lb</span>
+        <span class="muted">{{ p.weight|load }} × {{ p.reps }} = {{ p.e1rm|num(1) }}{% if p.pct < 100 %} · {{ p.pct|num }}% of best{% endif %}</span>
       </a>
       {% endfor %}
     </div>
-    {% else %}<p class="muted">No strength-tracked sets in this range.</p>{% endif %}
+    {% else %}<p class="muted">No lifts with 3+ sessions in this range.</p>{% endif %}
   </section>
 
   <section class="card">
@@ -148,7 +158,7 @@
 <section class="card">
   <div class="card-head">
     <h2>Total work</h2>
-    <div class="seg" role="group" aria-label="Period">
+    <div class="seg-tabs" role="group" aria-label="Period">
       <a class="seg-btn{% if period == 'week' %} active{% endif %}" href="{{ link(request.path, period='week') }}">Week</a>
       <a class="seg-btn{% if period == 'month' %} active{% endif %}" href="{{ link(request.path, period='month') }}">Month</a>
     </div>

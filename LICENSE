@@ -33,11 +33,12 @@ work is MIT licensed; its copyright notice is kept above.
 
 THIRD-PARTY COMPONENTS
 
-Files under toneget/web/static/vendor/ are bundled third-party code and keep
-their own licenses:
+These bundled third-party files keep their own licenses:
 
-- Chart.js, chartjs-adapter-date-fns and chartjs-plugin-annotation: MIT License
-- Space Grotesk font: SIL Open Font License 1.1 (see fonts/OFL.txt)
+- Chart.js, chartjs-adapter-date-fns and chartjs-plugin-annotation
+  (toneget/web/static/vendor/): MIT License
+- Space Grotesk font (design-system/fonts/): SIL Open Font License 1.1
+  (see design-system/licenses/SpaceGrotesk-OFL.txt)
 
 ---
 

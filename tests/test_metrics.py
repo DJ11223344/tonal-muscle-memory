@@ -13,9 +13,10 @@ def S(wid, mid, day, weight=100.0, reps=5, tonal=None, mode="standard"):
                      tonal_1rm=tonal, mode=mode)
 
 
-def W(wid, day, volume=1000.0, reps=10, minutes=30.0, workout_type="Linear", sets=3, in_program=True):
+def W(wid, day, volume=1000.0, reps=10, minutes=30.0, workout_type="Linear", sets=3,
+      in_program=True, title=None):
     return WorkoutRecord(id=wid, day=day, volume=volume, reps=reps, minutes=minutes,
-                         workout_type=workout_type, sets=sets, in_program=in_program)
+                         workout_type=workout_type, sets=sets, in_program=in_program, title=title)
 
 
 # --- e1RM -----------------------------------------------------------------
@@ -258,19 +259,57 @@ def test_imbalance_single_or_zero_none():
     assert m.imbalance({}) is None
 
 
-def test_peak_lifts_top_n_excludes_nonstandard():
-    d = date(2026, 3, 1)
-    sets = [S("w", "a", d, weight=50, tonal=70), S("w", "a", d, weight=60, tonal=65),
-            S("w", "b", d, weight=200, tonal=250, mode="eccentric"), S("w", "b", d, weight=80, tonal=100),
-            S("w", "c", d, weight=10, tonal=12)]
-    assert m.peak_lifts(sets, top=2) == [("b", 80, 100), ("a", 60, 70)]
-
-
 # --------------------------------------------------------------------------
 # Insights
 # --------------------------------------------------------------------------
 
 D = date(2026, 3, 1)
+
+
+def _e1(*pairs):
+    """Build session-best lists: (day_offset, e1rm) from D."""
+    return [(D + timedelta(days=off), e1) for off, e1 in pairs]
+
+
+def test_peak_lifts_ranks_by_pct_of_all_time_best():
+    # Curl at 100% of its best outranks a heavier deadlift at 80% of its best.
+    range_bests = {
+        "curl": _e1((0, 50.0)),
+        "deadlift": _e1((0, 200.0)),
+        "bench": _e1((7, 90.0)),
+    }
+    all_bests = {
+        "curl": _e1((-30, 50.0), (-14, 45.0), (0, 50.0)),          # 3 sessions, at peak
+        "deadlift": _e1((-60, 250.0), (-30, 240.0), (0, 200.0)),    # 80% of peak
+        "bench": _e1((-40, 100.0), (-20, 95.0), (7, 90.0)),         # 90% of peak
+        "once": _e1((0, 999.0)),                                    # < min_sessions
+    }
+    rows = m.peak_lifts(range_bests, all_bests, top=6, min_sessions=3)
+    assert [r[0] for r in rows] == ["curl", "bench", "deadlift"]
+    assert rows[0] == ("curl", 50.0, 50.0, 100.0, D)
+    assert rows[1][3] == 90.0
+    assert rows[2][3] == 80.0
+
+
+def test_best_sets_returns_the_set_behind_each_best_e1rm():
+    sets = [
+        S("w1", "curl", D, weight=20, reps=10),                        # 26.67
+        S("w2", "curl", D + timedelta(7), weight=21, reps=15, tonal=32.1),  # Tonal's 32.1 wins
+        S("w2", "curl", D + timedelta(7), weight=25, reps=3),          # 27.5
+        S("w3", "bench", D, weight=100, reps=5),                       # 116.67
+        S("w4", "bench", D + timedelta(7), weight=100, reps=5),        # tie: latest wins
+        S("w4", "bench", D + timedelta(7), weight=500, reps=1, mode="eccentric"),  # doesn't count
+    ]
+    best = m.best_sets(sets)
+    assert (best["curl"].weight, best["curl"].reps, m.set_e1rm(best["curl"])) == (21, 15, 32.1)
+    assert best["bench"].workout_id == "w4" and best["bench"].weight == 100
+    assert m.best_sets([]) == {}
+
+
+def test_peak_lifts_skips_below_min_sessions_and_missing():
+    range_bests = {"a": _e1((0, 100.0)), "b": _e1((0, 50.0))}
+    all_bests = {"a": _e1((-10, 100.0), (0, 100.0))}  # only 2 sessions
+    assert m.peak_lifts(range_bests, all_bests, min_sessions=3) == []
 
 
 def test_span_label_units_and_plurals():
@@ -311,10 +350,40 @@ def test_recent_prs_beat_all_earlier_sessions_in_window():
     assert m.recent_prs(bests, today) == [("a", date(2026, 3, 20), 120.0), ("a", date(2026, 3, 10), 110.0)]
 
 
-def test_weakest_muscles_pct_of_strongest():
-    assert m.weakest_muscles({"Back": 1000.0, "Biceps": 500.0, "Chest": 800.0, "Abs": 600.0}) == [
-        ("Biceps", 500.0, 50.0), ("Abs", 600.0, 60.0), ("Chest", 800.0, 80.0)]
-    assert m.weakest_muscles({"Back": 1000.0}) == []
+def test_muscles_off_peak_biggest_gap_first():
+    hist = {
+        "Back": [(D - timedelta(30), 1000.0), (D, 900.0)],     # 10% below
+        "Biceps": [(D - timedelta(30), 500.0), (D, 400.0)],    # 20% below
+        "Chest": [(D - timedelta(30), 800.0), (D, 760.0)],     # 5% below
+        "Abs": [(D - timedelta(30), 600.0), (D, 600.0)],       # at peak
+        "Shoulders": [(D, 700.0)],                              # single point: at peak
+    }
+    assert m.muscles_off_peak(hist) == [
+        ("Biceps", 400.0, 500.0, 20.0),
+        ("Back", 900.0, 1000.0, 10.0),
+        ("Chest", 760.0, 800.0, 5.0),
+    ]
+
+
+def test_muscles_off_peak_ignores_noise_and_empty():
+    hist = {"Back": [(D - timedelta(7), 100.0), (D, 99.5)]}  # 0.5% below
+    assert m.muscles_off_peak(hist) == []
+    assert m.muscles_off_peak({}) == []
+    assert m.muscles_off_peak({"Back": []}) == []
+
+
+def test_top_workout_highest_volume_in_window():
+    today = date(2026, 3, 31)
+    ws = [
+        W("old", today - timedelta(days=31), volume=9999, title="Too old"),
+        W("a", today - timedelta(days=10), volume=2000, title="Heavy day"),
+        W("b", today - timedelta(days=5), volume=1500, title="Medium"),
+        W("c", today, volume=2000, title="Tie more recent"),
+    ]
+    top = m.top_workout(ws, today, days=30)
+    assert top is not None and top.id == "c" and top.volume == 2000
+    assert m.top_workout([], today) is None
+    assert m.top_workout([W("edge", today - timedelta(days=30), volume=100)], today) is None
 
 
 def test_month_volumes_this_and_previous_calendar_month():

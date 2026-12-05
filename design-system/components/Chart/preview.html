@@ -1,0 +1,17 @@
+<!-- @dsCard group="Data display" height=380 -->
+<div class="page" style="padding:20px 24px;max-width:none">
+<section class="card">
+  <div class="card-head"><h2>Strength score &amp; volume</h2>
+    <ul class="legend"><li><span class="swatch sw-overall"></span>Overall</li><li><span class="swatch sw-upper"></span>Upper</li><li><span class="swatch sw-lower"></span>Lower</li><li><span class="swatch sw-core sw-dash"></span>Core</li></ul></div>
+  <div class="chart-box chart-mid"><canvas data-chart="demo" role="img" aria-label="Strength score by region over time"></canvas></div>
+  <script type="application/json" id="demo-data">{"type":"line","unit":"month","endLabels":true,"xmin":"2026-01-01","xmax":"2026-11-30",
+  "eras":[{"start":"2026-01-01","end":"2026-04-30","label":"Foundation"},{"start":"2026-05-01","end":"2026-08-31","label":"Hypertrophy"},{"start":"2026-09-01","end":"2026-11-30","label":"Strength"}],
+  "eraLabels":true,
+  "datasets":[
+   {"label":"Overall","color":"overall","data":[{"x":"2026-01-01","y":374},{"x":"2026-02-01","y":380},{"x":"2026-03-01","y":384},{"x":"2026-04-01","y":389},{"x":"2026-05-01","y":391},{"x":"2026-06-01","y":396},{"x":"2026-07-01","y":399},{"x":"2026-08-01","y":402},{"x":"2026-09-01","y":405},{"x":"2026-10-01","y":409},{"x":"2026-11-01","y":412}]},
+   {"label":"Upper","color":"upper","data":[{"x":"2026-01-01","y":322},{"x":"2026-03-01","y":334},{"x":"2026-05-01","y":341},{"x":"2026-07-01","y":350},{"x":"2026-09-01","y":356},{"x":"2026-11-01","y":364}]},
+   {"label":"Lower","color":"lower","data":[{"x":"2026-01-01","y":418},{"x":"2026-03-01","y":426},{"x":"2026-05-01","y":430},{"x":"2026-07-01","y":441},{"x":"2026-09-01","y":447},{"x":"2026-11-01","y":452}]},
+   {"label":"Core","color":"core","dash":true,"data":[{"x":"2026-01-01","y":290},{"x":"2026-03-01","y":296},{"x":"2026-05-01","y":301},{"x":"2026-07-01","y":303},{"x":"2026-09-01","y":309},{"x":"2026-11-01","y":314}]}]}</script>
+</section></div>
+<script>(function(){var s=["https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js","https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js","https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"];
+function next(i){if(i>=s.length){MuscleMemory.renderCharts();return;}var e=document.createElement("script");e.src=s[i];e.onload=function(){next(i+1)};document.head.appendChild(e);}next(0);})();</script>

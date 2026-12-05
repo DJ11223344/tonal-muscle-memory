@@ -115,7 +115,7 @@ def _m2_settings(conn: sqlite3.Connection) -> None:
 
 MIGRATIONS.append(_m2_settings)
 
-# 3: owner's anchor lifts and modifiers for "my strength score"
+# 3: owner's anchor lifts and modifiers for "my strength score" (replaced by 4)
 MIGRATIONS.append(
     """
     CREATE TABLE score_prefs (
@@ -126,6 +126,23 @@ MIGRATIONS.append(
     )
     """
 )
+
+
+def _m4_score_ref_overrides(conn: sqlite3.Connection) -> None:
+    """4: drop anchor/modifier prefs; store absolute reference overrides + note."""
+    conn.execute("DROP TABLE IF EXISTS score_prefs")
+    conn.execute(
+        """
+        CREATE TABLE score_ref_overrides (
+            muscle         TEXT PRIMARY KEY,
+            reference_lbs  REAL NOT NULL,
+            note           TEXT NOT NULL
+        )
+        """
+    )
+
+
+MIGRATIONS.append(_m4_score_ref_overrides)
 
 
 def _enable_wal(conn: sqlite3.Connection, attempts: int = 100) -> None:
@@ -425,18 +442,23 @@ def delete_marker(conn: sqlite3.Connection, id: int) -> None:
 
 
 # --------------------------------------------------------------------------
-# Score preferences
+# Score reference overrides
 # --------------------------------------------------------------------------
 
-def save_score_prefs(conn: sqlite3.Connection, muscle: str, anchor1: str, anchor2: str | None,
-                     modifier: float) -> None:
+def save_score_ref_override(conn: sqlite3.Connection, muscle: str, reference_lbs: float,
+                            note: str) -> None:
     with conn:
         conn.execute(
-            """INSERT INTO score_prefs (muscle, anchor1, anchor2, modifier) VALUES (?,?,?,?)
-               ON CONFLICT(muscle) DO UPDATE SET anchor1=excluded.anchor1,
-                   anchor2=excluded.anchor2, modifier=excluded.modifier""",
-            (muscle, anchor1, anchor2, float(modifier)),
+            """INSERT INTO score_ref_overrides (muscle, reference_lbs, note) VALUES (?,?,?)
+               ON CONFLICT(muscle) DO UPDATE SET reference_lbs=excluded.reference_lbs,
+                   note=excluded.note""",
+            (muscle, float(reference_lbs), note),
         )
+
+
+def clear_score_ref_override(conn: sqlite3.Connection, muscle: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM score_ref_overrides WHERE muscle=?", (muscle,))
 
 
 # --------------------------------------------------------------------------
@@ -461,3 +483,44 @@ def set_data_start(conn: sqlite3.Connection, d: date | None) -> None:
         else:
             conn.execute("INSERT INTO settings (key, value) VALUES ('data_start', ?)"
                          " ON CONFLICT(key) DO UPDATE SET value=excluded.value", (d.isoformat(),))
+
+
+def bodyweight_lbs(conn: sqlite3.Connection) -> float | None:
+    row = conn.execute("SELECT value FROM settings WHERE key='bodyweight_lbs'").fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        return float(row[0])
+    except ValueError:
+        return None
+
+
+def set_bodyweight_lbs(conn: sqlite3.Connection, lbs: float | None) -> None:
+    with conn:
+        if lbs is None:
+            conn.execute("DELETE FROM settings WHERE key='bodyweight_lbs'")
+        else:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('bodyweight_lbs', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(float(lbs)),),
+            )
+
+
+def sex(conn: sqlite3.Connection) -> str:
+    """Stored sex (`male`/`female`), or `male` when unset."""
+    row = conn.execute("SELECT value FROM settings WHERE key='sex'").fetchone()
+    if row and row[0] in ("male", "female"):
+        return row[0]
+    return "male"
+
+
+def set_sex(conn: sqlite3.Connection, value: str) -> None:
+    if value not in ("male", "female"):
+        raise ValueError("sex must be male or female")
+    with conn:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('sex', ?)"
+            " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (value,),
+        )

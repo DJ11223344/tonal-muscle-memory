@@ -16,16 +16,38 @@ def _tables(conn):
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-def test_migration_3_creates_score_prefs(conn):
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(score_prefs)")]
-    assert cols == ["muscle", "anchor1", "anchor2", "modifier"]
+def test_migration_4_score_ref_overrides(conn):
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(score_ref_overrides)")]
+    assert cols == ["muscle", "reference_lbs", "note"]
+    assert conn.execute(
+        "SELECT name FROM sqlite_master WHERE name='score_prefs'").fetchone() is None
 
 
-def test_save_score_prefs_upserts(conn):
-    db.save_score_prefs(conn, "Chest", "m-a", None, 0.8)
-    db.save_score_prefs(conn, "Chest", "m-b", "m-c", 1.25)
-    rows = conn.execute("SELECT muscle, anchor1, anchor2, modifier FROM score_prefs").fetchall()
-    assert [tuple(r) for r in rows] == [("Chest", "m-b", "m-c", 1.25)]
+def test_bodyweight_roundtrip(conn):
+    assert db.bodyweight_lbs(conn) is None
+    db.set_bodyweight_lbs(conn, 230.0)
+    assert db.bodyweight_lbs(conn) == 230.0
+    db.set_bodyweight_lbs(conn, None)
+    assert db.bodyweight_lbs(conn) is None
+
+
+def test_sex_roundtrip_defaults_male(conn):
+    assert db.sex(conn) == "male"
+    db.set_sex(conn, "female")
+    assert db.sex(conn) == "female"
+    db.set_sex(conn, "male")
+    assert db.sex(conn) == "male"
+    with pytest.raises(ValueError):
+        db.set_sex(conn, "other")
+
+
+def test_score_ref_override_upsert_and_clear(conn):
+    db.save_score_ref_override(conn, "Obliques", 57.5, "SL Novice calibration")
+    db.save_score_ref_override(conn, "Obliques", 60.0, "retune")
+    row = conn.execute("SELECT * FROM score_ref_overrides WHERE muscle='Obliques'").fetchone()
+    assert row["reference_lbs"] == 60.0 and row["note"] == "retune"
+    db.clear_score_ref_override(conn, "Obliques")
+    assert conn.execute("SELECT 1 FROM score_ref_overrides").fetchone() is None
 
 
 def test_migrate_idempotent(conn):

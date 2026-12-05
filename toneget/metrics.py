@@ -39,6 +39,7 @@ class WorkoutRecord:
     workout_type: str | None = None
     sets: int = 0
     in_program: bool = False
+    title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,19 @@ def session_bests(sets: Iterable[SetRecord]) -> dict[str, list[tuple[date, float
     return {mid: sorted(points) for mid, points in out.items()}
 
 
+def best_sets(sets: Iterable[SetRecord]) -> dict[str, SetRecord]:
+    """Per movement: the counting set with the highest e1RM (latest day on ties)."""
+    best: dict[str, tuple[float, date, SetRecord]] = {}
+    for s in sets:
+        e = set_e1rm(s)
+        if e is None:
+            continue
+        cur = best.get(s.movement_id)
+        if cur is None or (e, s.day) > (cur[0], cur[1]):
+            best[s.movement_id] = (e, s.day, s)
+    return {mid: s for mid, (_, _, s) in best.items()}
+
+
 def is_plateau(sessions: list[tuple[date, float]], today: date, weeks: int = 4,
                min_sessions: int = 3, threshold: float = 0.01) -> bool:
     window_start = today - timedelta(weeks=weeks)
@@ -101,18 +115,28 @@ def is_plateau(sessions: list[tuple[date, float]], today: date, weeks: int = 4,
     return max(recent) < max(prior) * (1 + threshold)
 
 
-def peak_lifts(sets: Iterable[SetRecord], top: int = 6) -> list[tuple[str, float, float]]:
-    """(movement_id, best load, best e1RM), counting sets only, by best load desc."""
-    load: dict[str, float] = {}
-    e1: dict[str, float] = {}
-    for s in sets:
-        e = set_e1rm(s)
-        if e is None:
+def peak_lifts(range_bests: dict[str, list[tuple[date, float]]],
+               all_bests: dict[str, list[tuple[date, float]]],
+               top: int = 6, min_sessions: int = 3
+               ) -> list[tuple[str, float, float, float, date]]:
+    """(movement_id, range best e1RM, all-time best, % of all-time, day of range best).
+
+    Ranks lifts closest to their own all-time best. Skips lifts with fewer than
+    `min_sessions` all-time sessions so a one-off doesn't count as a peak.
+    """
+    rows = []
+    for mid, ss in range_bests.items():
+        all_ss = all_bests.get(mid, [])
+        if len(all_ss) < min_sessions or not ss:
             continue
-        load[s.movement_id] = max(load.get(s.movement_id, 0.0), s.weight)
-        e1[s.movement_id] = max(e1.get(s.movement_id, 0.0), e)
-    rows = [(mid, load[mid], e1[mid]) for mid in load]
-    rows.sort(key=lambda r: (-r[1], -r[2], r[0]))
+        all_time = max(v for _, v in all_ss)
+        if all_time <= 0:
+            continue
+        range_best = max(v for _, v in ss)
+        best_day = max((d for d, v in ss if v == range_best), default=ss[-1][0])
+        pct = range_best / all_time * 100
+        rows.append((mid, range_best, all_time, pct, best_day))
+    rows.sort(key=lambda r: (-r[3], -r[4].toordinal(), r[0]))
     return rows[:top]
 
 
@@ -395,15 +419,37 @@ def recent_prs(bests: dict[str, list[tuple[date, float]]], today: date,
     return out
 
 
-def weakest_muscles(scores: dict[str, float]) -> list[tuple[str, float, float]]:
-    """(muscle, score, % of strongest), weakest first; needs >= 2 muscles."""
-    if len(scores) < 2:
-        return []
-    top = max(scores.values())
-    if top <= 0:
-        return []
-    rows = sorted(scores.items(), key=lambda kv: (kv[1], kv[0]))
-    return [(name, score, score / top * 100) for name, score in rows[:INSIGHT_TOP]]
+def muscles_off_peak(history: dict[str, list[tuple[date, float]]]
+                     ) -> list[tuple[str, float, float, float]]:
+    """(muscle, current, peak, % below peak), biggest gap first.
+
+    Current is the latest score; peak is the max across the series. Gaps below
+    INSIGHT_MIN_PCT are noise.
+    """
+    rows = []
+    for name, pts in history.items():
+        if not pts:
+            continue
+        ordered = sorted(pts, key=lambda p: p[0])
+        current = ordered[-1][1]
+        peak = max(v for _, v in ordered)
+        if peak <= 0:
+            continue
+        pct = (peak - current) / peak * 100
+        if pct >= INSIGHT_MIN_PCT:
+            rows.append((name, current, peak, pct))
+    rows.sort(key=lambda r: (-r[3], r[0]))
+    return rows[:INSIGHT_TOP]
+
+
+def top_workout(workouts: Iterable[WorkoutRecord], today: date,
+                days: int = 30) -> WorkoutRecord | None:
+    """Highest-volume workout in (today-days, today]; ties go to the most recent."""
+    start = today - timedelta(days=days)
+    in_window = [w for w in workouts if start < w.day <= today]
+    if not in_window:
+        return None
+    return max(in_window, key=lambda w: (w.volume, w.day))
 
 
 def month_volumes(workouts: Iterable[WorkoutRecord], today: date) -> tuple[float, float]:
@@ -483,11 +529,105 @@ def imbalance(scores: dict[str, float]) -> tuple[str, str, float] | None:
 
 
 # --------------------------------------------------------------------------
-# My strength score (docs/superpowers/specs/2026-11-18-my-strength-score-design.md)
+# My strength score (docs/superpowers/specs/2026-12-05-balanced-strength-score-design.md)
 # --------------------------------------------------------------------------
 
 SCORE_WINDOW_DAYS = 28
-MODIFIER_MIN, MODIFIER_MAX = 0.10, 5.00
+BODYWEIGHT_MIN, BODYWEIGHT_MAX = 50.0, 500.0
+LAG_BELOW_MEDIAN = 0.15
+DEFAULT_BODYWEIGHT: dict[str, float] = {"male": 200.0, "female": 150.0}
+DEFAULT_SEX = "male"
+
+# Exact movements.name for each scored muscle (resolved at load time).
+TEST_LIFTS: dict[str, str] = {
+    "Shoulders": "Standing Overhead Press",
+    "Back": "Seated Row",
+    "Hamstrings": "Neutral Grip Deadlift",
+    "Quads": "Barbell Front Squat",
+    "Biceps": "Biceps Curl",
+    "Chest": "Bench Press",
+    "Triceps": "Skull Crusher",
+    "Glutes": "Barbell Hip Thrust",
+    "Abs": "Pullover Crunch",
+    "Obliques": "Standing Chop",
+}
+# Tonal load feels 16–26% heavier than free weights at similar activation (Tonal study);
+# 1 Tonal lb ≈ 1.23 free-weight lb, so SL totals are divided by this (and by handles).
+TONAL_DIFFICULTY = 1.23
+
+_TIER_LABELS = {
+    "beginner": "Beginner",
+    "novice": "Novice",
+    "intermediate": "Intermediate",
+    "advanced": "Advanced",
+    "elite": "Elite",
+}
+
+
+def effective_bodyweight(bodyweight_lbs: float | None, sex: str) -> float:
+    """Saved bodyweight, or the default for sex when unset."""
+    if bodyweight_lbs is not None:
+        return float(bodyweight_lbs)
+    return DEFAULT_BODYWEIGHT[sex if sex in DEFAULT_BODYWEIGHT else DEFAULT_SEX]
+
+
+def interpolate_row(
+    rows: list[tuple[int, int, int, int, int, int]], bodyweight_lbs: float
+) -> tuple[float, float, float, float, float]:
+    """Linearly interpolate SL tier totals at bodyweight; clamp outside the table."""
+    def as_tiers(vals: tuple[int, ...] | list[float]) -> tuple[float, float, float, float, float]:
+        return (float(vals[0]), float(vals[1]), float(vals[2]), float(vals[3]), float(vals[4]))
+
+    if bodyweight_lbs <= rows[0][0]:
+        return as_tiers(rows[0][1:])
+    if bodyweight_lbs >= rows[-1][0]:
+        return as_tiers(rows[-1][1:])
+    for i in range(len(rows) - 1):
+        bw0, *t0 = rows[i]
+        bw1, *t1 = rows[i + 1]
+        if bw0 <= bodyweight_lbs <= bw1:
+            if bw1 == bw0:
+                return as_tiers(tuple(t0))
+            t = (bodyweight_lbs - bw0) / (bw1 - bw0)
+            return as_tiers([a + (b - a) * t for a, b in zip(t0, t1)])
+    return as_tiers(rows[-1][1:])
+
+
+def bodyweight_clamped(muscle: str, bodyweight_lbs: float, sex: str) -> bool:
+    """True when bodyweight sits outside the Strength Level table for this lift."""
+    from .standards import STANDARDS, TEST_STANDARDS
+    key, _, _ = TEST_STANDARDS[muscle]
+    rows = STANDARDS[key][sex if sex in ("male", "female") else DEFAULT_SEX]
+    return bodyweight_lbs < rows[0][0] or bodyweight_lbs > rows[-1][0]
+
+
+def tier_references(muscle: str, bodyweight_lbs: float, sex: str) -> dict[str, float]:
+    """Per-tier reference in Tonal avgWeight lbs (SL total ÷ handles ÷ difficulty)."""
+    from .standards import STANDARDS, TEST_STANDARDS, TIERS
+    key, handles, _ = TEST_STANDARDS[muscle]
+    sx = sex if sex in ("male", "female") else DEFAULT_SEX
+    totals = interpolate_row(STANDARDS[key][sx], bodyweight_lbs)
+    scale = 1.0 / (handles * TONAL_DIFFICULTY)
+    return {tier: totals[i] * scale for i, tier in enumerate(TIERS)}
+
+
+def default_reference(muscle: str, bodyweight_lbs: float, sex: str = DEFAULT_SEX) -> float:
+    """Reference for score=100: Beginner (Novice for Obliques), in Tonal avgWeight lbs."""
+    from .standards import TEST_STANDARDS
+    _, _, score_tier = TEST_STANDARDS[muscle]
+    return tier_references(muscle, bodyweight_lbs, sex)[score_tier]
+
+
+def tier_reached(e1rm: float, refs: dict[str, float]) -> str:
+    """Highest Strength Level tier whose reference is at or below e1RM."""
+    from .standards import TIERS
+    best = "below Beginner"
+    for tier in TIERS:
+        if e1rm >= refs[tier]:
+            best = _TIER_LABELS[tier]
+        else:
+            break
+    return best
 
 MUSCLE_REGIONS: dict[str, str] = {
     "Back": "upper", "Chest": "upper", "Shoulders": "upper", "Biceps": "upper", "Triceps": "upper",
@@ -508,8 +648,8 @@ class ScorePoint:
 @dataclass(frozen=True)
 class MuscleConfig:
     muscle: str
-    anchors: tuple[str, ...]  # 0-2 movement ids
-    modifier: float = 1.0
+    anchors: tuple[str, ...]  # 0–1 movement ids (test lift)
+    reference: float          # absolute lbs; must be > 0 to score
 
 
 @dataclass(frozen=True)
@@ -582,9 +722,11 @@ def _combine(series: list[list[ScorePoint]], scale: float = 1.0) -> list[ScorePo
             for day, ps in sorted(by_day.items())]
 
 
-def muscle_series(per_anchor: list[list[ScorePoint]], modifier: float) -> list[ScorePoint]:
-    """Mean of the anchors that have data, times the modifier. Flags are OR'd."""
-    return _combine([s for s in per_anchor if s], modifier)
+def muscle_series(per_anchor: list[list[ScorePoint]], reference: float) -> list[ScorePoint]:
+    """Mean of the anchors that have data, scaled so score = e1RM / reference × 100."""
+    if reference <= 0:
+        return []
+    return _combine([s for s in per_anchor if s], 100.0 / reference)
 
 
 def mean_series(series: list[list[ScorePoint]]) -> list[ScorePoint]:
@@ -596,7 +738,7 @@ def my_scores(sets: Iterable[SetRecord], configs: list[MuscleConfig], start: dat
     bests = session_bests(sets)
     muscles: dict[str, list[ScorePoint]] = {}
     for cfg in configs:
-        s = muscle_series([anchor_series(bests.get(a, []), start, end) for a in cfg.anchors], cfg.modifier)
+        s = muscle_series([anchor_series(bests.get(a, []), start, end) for a in cfg.anchors], cfg.reference)
         if s:
             muscles[cfg.muscle] = s
     regions: dict[str, list[ScorePoint]] = {}
@@ -607,6 +749,25 @@ def my_scores(sets: Iterable[SetRecord], configs: list[MuscleConfig], start: dat
     if regions:
         regions["overall"] = mean_series(list(regions.values()))
     return MyScores(muscles, regions)
+
+
+def balance_vs_median(scores: dict[str, float | None],
+                      lag: float = LAG_BELOW_MEDIAN) -> dict[str, tuple[float, bool]]:
+    """Per muscle: (pct vs median, is_lagging). Only muscles with a non-None score."""
+    present = {k: v for k, v in scores.items() if v is not None}
+    if not present:
+        return {}
+    ordered = sorted(present.values())
+    n = len(ordered)
+    mid = n // 2
+    median = ordered[mid] if n % 2 else (ordered[mid - 1] + ordered[mid]) / 2.0
+    if median == 0:
+        return {k: (0.0, False) for k in present}
+    out: dict[str, tuple[float, bool]] = {}
+    for k, v in present.items():
+        pct = (v - median) / median
+        out[k] = (pct, pct < -lag)
+    return out
 
 
 def points(series: list[ScorePoint], rng: DateRange) -> list[tuple[date, float]]:

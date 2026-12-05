@@ -1,6 +1,8 @@
 from datetime import date
 
-from toneget import db, queries
+import pytest
+
+from toneget import db, metrics as m, queries
 from toneget.metrics import DateRange
 
 ALL = DateRange(None, date(2026, 12, 31), "all")
@@ -54,82 +56,72 @@ def test_movement_names_and_exclusions(seeded):
 # My strength score
 # --------------------------------------------------------------------------
 
-def tag(conn):
-    with conn:
-        db.upsert_movement(conn, "m-bench", None, "Chest")
-        db.upsert_movement(conn, "m-row", None, "Back")
-        db.upsert_movement(conn, "m-squat", None, "Quads")
-
-
 def _settings(conn):
     return {s.muscle: s for s in queries.score_settings(conn)}
 
 
-def test_score_settings_defaults(seeded):
-    tag(seeded)
-    settings = _settings(seeded)
-    assert list(settings) == ["Chest"]  # Back/Quads have no counting sets
-    chest = settings["Chest"]
-    assert chest.anchors == ("m-bench",) and chest.modifier == 1.0
-    assert chest.is_default and chest.note is None and chest.region == "upper"
-    assert chest.options == [("m-bench", "Bench Press", 1)]
+def test_load_my_scores_defaults_bodyweight_when_unset(seeded):
+    scores, settings, bw, bw_default = queries.load_my_scores(seeded, date(2026, 3, 31))
+    assert bw_default and bw == m.DEFAULT_BODYWEIGHT["male"]
+    assert {s.muscle for s in settings} == set(m.TEST_LIFTS)
+    assert "Chest" in scores.muscles
 
 
-def test_saved_prefs_used(seeded):
-    tag(seeded)
-    db.save_score_prefs(seeded, "Chest", "m-bench", None, 0.8)
+def test_load_my_scores_with_bodyweight(seeded):
+    db.set_bodyweight_lbs(seeded, 200.0)
+    scores, settings, bw, bw_default = queries.load_my_scores(seeded, date(2026, 3, 31))
+    assert bw == 200.0 and not bw_default
+    chest = next(s for s in settings if s.muscle == "Chest")
+    assert chest.test_lift_name == "Bench Press"
+    assert chest.test_lift_id == "m-bench"
+    ref = m.default_reference("Chest", 200.0, "male")
+    assert chest.reference == pytest.approx(ref)
+    assert not chest.is_override
+    assert "beginner" in chest.tiers
+    chest_pts = scores.muscles["Chest"]
+    assert chest_pts[0].day == date(2026, 3, 1)
+    assert chest_pts[-1].day == date(2026, 3, 31)
+    assert chest_pts[-1].value == pytest.approx(145.0 / ref * 100.0)
+    assert chest_pts[-1].stale
+
+
+def test_load_my_scores_female_default_bodyweight(seeded):
+    db.set_sex(seeded, "female")
+    _, settings, bw, bw_default = queries.load_my_scores(seeded, date(2026, 3, 31))
+    assert bw_default and bw == 150.0
+    chest = next(s for s in settings if s.muscle == "Chest")
+    assert chest.reference == pytest.approx(m.default_reference("Chest", 150.0, "female"))
+
+
+def test_reference_override_wins(seeded):
+    db.set_bodyweight_lbs(seeded, 200.0)
+    db.save_score_ref_override(seeded, "Chest", 50.0, "calibration")
+    _, settings, _, _ = queries.load_my_scores(seeded, date(2026, 3, 31))
+    chest = next(s for s in settings if s.muscle == "Chest")
+    assert chest.reference == 50.0 and chest.is_override and "calibration" in (chest.note or "")
+
+
+def test_excluded_test_lift_is_noted(seeded):
+    db.set_bodyweight_lbs(seeded, 200.0)
+    db.set_movement_prefs(seeded, "m-bench", None, True)
     chest = _settings(seeded)["Chest"]
-    assert chest.modifier == 0.8 and not chest.is_default
-
-
-def test_saved_anchor_now_excluded_falls_back(seeded):
-    tag(seeded)
-    with seeded:
-        db.upsert_workout(seeded, {"id": "w-fly", "beginTime": "2026-03-10T15:00:00Z", "workoutSetActivity": [
-            {"id": "s-fly", "movementId": "m-fly", "avgWeight": 50, "repCount": 10, "oneRepMax": 60}]})
-        db.upsert_movement(seeded, "m-fly", "Chest Fly", "Chest")
-    db.save_score_prefs(seeded, "Chest", "m-fly", None, 1.0)
-    assert _settings(seeded)["Chest"].anchors == ("m-fly",)
-    db.set_movement_prefs(seeded, "m-fly", None, True)
-    chest = _settings(seeded)["Chest"]
-    assert chest.anchors == ("m-bench",) and chest.is_default
-    assert "no longer" in chest.note
-    assert [o[0] for o in chest.options] == ["m-bench"]
-
-
-def test_saved_second_anchor_now_excluded_is_noted(seeded):
-    tag(seeded)
-    with seeded:
-        db.upsert_workout(seeded, {"id": "w-fly", "beginTime": "2026-03-10T15:00:00Z", "workoutSetActivity": [
-            {"id": "s-fly", "movementId": "m-fly", "avgWeight": 50, "repCount": 10, "oneRepMax": 60}]})
-        db.upsert_movement(seeded, "m-fly", "Chest Fly", "Chest")
-    db.save_score_prefs(seeded, "Chest", "m-bench", "m-fly", 1.0)
-    assert _settings(seeded)["Chest"].anchors == ("m-bench", "m-fly")
-    db.set_movement_prefs(seeded, "m-fly", None, True)
-    chest = _settings(seeded)["Chest"]
-    assert chest.anchors == ("m-bench",) and not chest.is_default
-    assert "Chest Fly" in chest.note and "second anchor" in chest.note
-
-
-def test_load_my_scores(seeded):
-    tag(seeded)
-    scores, settings = queries.load_my_scores(seeded, date(2026, 3, 31))
-    chest = scores.muscles["Chest"]
-    assert chest[0].day == date(2026, 3, 1)
-    assert chest[-1].day == date(2026, 3, 31) and chest[-1].value == 145.0 and chest[-1].stale
-    assert scores.regions["overall"][-1].value == 145.0
-    assert [s.muscle for s in settings] == ["Chest"]
+    assert chest.test_lift_id is None and chest.note is not None
+    scores, _, _, _ = queries.load_my_scores(seeded, date(2026, 3, 31))
+    assert "Chest" not in scores.muscles
 
 
 def test_load_my_scores_starts_at_data_start(seeded):
-    tag(seeded)
+    db.set_bodyweight_lbs(seeded, 200.0)
     db.set_data_start(seeded, date(2026, 2, 20))
-    scores, _ = queries.load_my_scores(seeded, date(2026, 3, 31))
+    scores, _, _, _ = queries.load_my_scores(seeded, date(2026, 3, 31))
     first = scores.muscles["Chest"][0]
     assert first.day == date(2026, 2, 20) and first.estimated
 
 
 def test_load_my_scores_no_sets(tmp_path):
     conn = db.connect(tmp_path / "e.db")
-    scores, settings = queries.load_my_scores(conn, date(2026, 3, 31))
-    assert scores.muscles == {} and scores.regions == {} and settings == []
+    db.set_bodyweight_lbs(conn, 200.0)
+    scores, settings, bw, bw_default = queries.load_my_scores(conn, date(2026, 3, 31))
+    assert bw == 200.0 and not bw_default and scores == m.MyScores({}, {})
+    assert {s.muscle for s in settings} == set(m.TEST_LIFTS)
+    assert all(s.test_lift_id is None for s in settings)
